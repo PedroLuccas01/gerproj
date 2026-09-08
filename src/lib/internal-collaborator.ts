@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { isSupportLogin, SUPPORT_LOGIN } from "@/lib/support-admin";
+import { isSupportLogin, SUPPORT_LOGIN } from "@/lib/support-ident";
 
 export function isInternalCollaborator(input: { email?: string | null }) {
   return isSupportLogin(input.email ?? "");

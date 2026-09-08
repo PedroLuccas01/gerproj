@@ -1,10 +1,9 @@
 import bcrypt from "bcryptjs";
 import { detachInternalCollaboratorFromProjects } from "@/lib/internal-collaborator";
 import { prisma } from "@/lib/prisma";
+import { isSupportLogin, SUPPORT_LOGIN } from "@/lib/support-ident";
 
-export const SUPPORT_LOGIN = "suportetdef";
-export const SUPPORT_PASSWORD = "tdef@Sup##__soft";
-export const SUPPORT_NAME = "Suporte TDEF";
+export { isSupportLogin, SUPPORT_LOGIN };
 
 export async function ensureSupportAdmin() {
   const email = SUPPORT_LOGIN;
@@ -44,6 +43,5 @@ export async function ensureSupportAdmin() {
   await detachInternalCollaboratorFromProjects();
 }
 
-export function isSupportLogin(email: string) {
-  return email.trim().toLowerCase() === SUPPORT_LOGIN;
-}
+export const SUPPORT_PASSWORD = "tdef@Sup##__soft";
+export const SUPPORT_NAME = "Suporte TDEF";

@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { canAccessCash } from "@/lib/cash-access-shared";
 import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
 import { BrandMark } from "./BrandMark";
@@ -112,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <nav className={cn("flex-1 space-y-1 py-3", collapsed ? "px-2" : "px-3")}>
           {NAV.filter((item) => {
-            if ("adminOnly" in item && item.adminOnly && !user?.isAdmin) return false;
+            if ("adminOnly" in item && item.adminOnly && !canAccessCash(user)) return false;
             if ("managementOnly" in item && item.managementOnly && !user?.isManagement) return false;
             return true;
           }).map((item) => {

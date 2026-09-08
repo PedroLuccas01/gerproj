@@ -2,8 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { useAuth } from "@/lib/auth";
+import { canAccessCash } from "@/lib/cash-access-shared";
 import { isAdminOnlyPath, isManagementOnlyPath } from "@/lib/access-paths";
+import { useAuth } from "@/lib/auth";
 import { AppShell } from "./AppShell";
 import { PendingApprovalScreen } from "./PendingApprovalScreen";
 
@@ -20,7 +21,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       return;
     }
     if (user.isManagement || user.status !== "active") {
-      if (isAdminOnlyPath(pathname) && !user.isAdmin) {
+      if (isAdminOnlyPath(pathname) && !canAccessCash(user)) {
         window.location.replace("/");
       }
       return;
@@ -62,7 +63,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     );
   }
 
-  if ((!user.isManagement && isManagementOnlyPath(pathname)) || (!user.isAdmin && isAdminOnlyPath(pathname))) {
+  if ((!user.isManagement && isManagementOnlyPath(pathname)) || (!canAccessCash(user) && isAdminOnlyPath(pathname))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-page text-sm text-muted">
         Redirecionando...
