@@ -10,3 +10,7 @@ export function isManagementOnlyPath(pathname: string) {
   }
   return /^\/projetos\/[^/]+$/.test(pathname);
 }
+
+export function isAdminOnlyPath(pathname: string) {
+  return pathname === "/caixa" || pathname.startsWith("/caixa/");
+}

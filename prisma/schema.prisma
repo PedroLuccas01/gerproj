@@ -252,3 +252,66 @@ model ProjectHistoryNotification {
   @@unique([entryId, collaboratorId])
   @@index([collaboratorId, readAt, createdAt])
 }
+
+enum CashFlowType {
+  in
+  out
+}
+
+model CashSettings {
+  id             String   @id @default("default")
+  companyName    String   @default("")
+  openingBalance Float    @default(0)
+  updatedAt      DateTime @updatedAt
+}
+
+model CashCategory {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  flowType     CashFlowType
+  active       Boolean           @default(true)
+  sortOrder    Int               @default(0)
+  createdAt    DateTime          @default(now())
+  transactions CashTransaction[]
+}
+
+model CashPaymentMethod {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  active       Boolean           @default(true)
+  sortOrder    Int               @default(0)
+  createdAt    DateTime          @default(now())
+  transactions CashTransaction[]
+}
+
+model CashTransaction {
+  id              String                      @id @default(cuid())
+  date            DateTime                    @db.Date
+  description     String                      @default("")
+  categoryId      String
+  category        CashCategory                @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  paymentMethodId String
+  paymentMethod   CashPaymentMethod           @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  documentRef     String                      @default("")
+  amount          Float
+  flowType        CashFlowType
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  attachments     CashTransactionAttachment[]
+
+  @@index([date])
+}
+
+model CashTransactionAttachment {
+  id            String          @id @default(cuid())
+  transactionId String
+  transaction   CashTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  url           String
+  pathname      String
+  name          String
+  mime          String
+  size          Int
+  sortOrder     Int             @default(0)
+
+  @@index([transactionId])
+}

@@ -11,6 +11,7 @@ import {
   PanelLeftOpen,
   TrendingDown,
   Users,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -30,6 +31,7 @@ const NAV = [
   { href: "/burndown", label: "Burndown", icon: TrendingDown, managementOnly: true },
   { href: "/colaboradores", label: "Colaboradores", icon: Users, managementOnly: true },
   { href: "/clientes", label: "Clientes", icon: Building2, managementOnly: true },
+  { href: "/caixa", label: "Caixa", icon: Wallet, adminOnly: true },
   { href: "/historico", label: "Histórico", icon: History, managementOnly: true },
 ];
 
@@ -109,7 +111,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className={cn("flex-1 space-y-1 py-3", collapsed ? "px-2" : "px-3")}>
-          {NAV.filter((item) => user?.isManagement || !item.managementOnly).map((item) => {
+          {NAV.filter((item) => {
+            if ("adminOnly" in item && item.adminOnly && !user?.isAdmin) return false;
+            if ("managementOnly" in item && item.managementOnly && !user?.isManagement) return false;
+            return true;
+          }).map((item) => {
             const active =
               item.href === "/"
                 ? pathname === "/"

@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
-import { isManagementOnlyPath } from "@/lib/access-paths";
+import { isAdminOnlyPath, isManagementOnlyPath } from "@/lib/access-paths";
 import { AppShell } from "./AppShell";
 import { PendingApprovalScreen } from "./PendingApprovalScreen";
 
@@ -19,8 +19,13 @@ export function AppFrame({ children }: { children: ReactNode }) {
       window.location.replace("/login?session=end");
       return;
     }
-    if (user.isManagement || user.status !== "active") return;
-    if (isManagementOnlyPath(pathname)) {
+    if (user.isManagement || user.status !== "active") {
+      if (isAdminOnlyPath(pathname) && !user.isAdmin) {
+        window.location.replace("/");
+      }
+      return;
+    }
+    if (isManagementOnlyPath(pathname) || isAdminOnlyPath(pathname)) {
       window.location.replace("/");
     }
   }, [hydrated, user, pathname, isLogin, isShare]);
@@ -57,7 +62,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!user.isManagement && isManagementOnlyPath(pathname)) {
+  if ((!user.isManagement && isManagementOnlyPath(pathname)) || (!user.isAdmin && isAdminOnlyPath(pathname))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-page text-sm text-muted">
         Redirecionando...
