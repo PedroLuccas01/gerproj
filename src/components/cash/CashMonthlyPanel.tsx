@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CashAnnualDashboard } from "@/components/cash/CashAnnualDashboard";
 import { Select, cn } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import type { CashSummary } from "@/lib/cash-types";
@@ -31,14 +32,6 @@ export function CashMonthlyPanel({ openingBalance }: { openingBalance: number })
       cancelled = true;
     };
   }, [year]);
-
-  const maxBar = useMemo(() => {
-    if (!summary) return 1;
-    return Math.max(
-      1,
-      ...summary.months.flatMap((month) => [month.totalIn, month.totalOut]),
-    );
-  }, [summary]);
 
   const yearOptions = useMemo(() => {
     const current = new Date().getFullYear();
@@ -79,28 +72,14 @@ export function CashMonthlyPanel({ openingBalance }: { openingBalance: number })
             />
           </div>
 
-          <div className="rounded-xl border border-line bg-surface p-4">
-            <h3 className="text-sm font-semibold text-ink">Entradas x saídas por mês</h3>
-            <div className="mt-4 grid grid-cols-12 gap-2">
-              {summary.months.map((month) => (
-                <div key={month.month} className="flex flex-col items-center gap-1">
-                  <div className="flex h-28 w-full items-end justify-center gap-1">
-                    <div
-                      className="w-2 rounded-t bg-emerald-500/80"
-                      style={{ height: `${(month.totalIn / maxBar) * 100}%` }}
-                      title={`Entradas: R$ ${formatBRL(month.totalIn)}`}
-                    />
-                    <div
-                      className="w-2 rounded-t bg-amber-500/80"
-                      style={{ height: `${(month.totalOut / maxBar) * 100}%` }}
-                      title={`Saídas: R$ ${formatBRL(month.totalOut)}`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-muted">{month.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <CashAnnualDashboard
+            year={year}
+            months={summary.months}
+            categories={summary.categories}
+            yearTotalIn={summary.yearTotalIn}
+            yearTotalOut={summary.yearTotalOut}
+            openingBalance={summary.openingBalance}
+          />
 
           <div className="overflow-x-auto rounded-xl border border-line bg-surface">
             <table className="min-w-full text-sm">

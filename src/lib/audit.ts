@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import type { AuditAction, AuditEntityType, AuditEvent, AuditField } from "@/lib/audit-shared";
 import { isAuditField } from "@/lib/audit-shared";
 import type { AuthUser } from "@/lib/auth-types";
-import type { BudgetByArea, Project, ProjectStatus } from "@/lib/types";
+import type { BudgetByArea, Project, ProjectStatus, Task } from "@/lib/types";
 
 export type AuditActor = {
   id: string;
@@ -108,7 +108,14 @@ export function mapAuditEvent(row: {
     actorName: row.actorName,
     actorEmail: row.actorEmail,
     field: row.field,
-    action: row.action === "auto" ? "auto" : "update",
+    action:
+      row.action === "auto"
+        ? "auto"
+        : row.action === "create"
+          ? "create"
+          : row.action === "delete"
+            ? "delete"
+            : "update",
     entityType: row.entityType === "user" ? "user" : "project",
     entityId: row.entityId,
     entityLabel: row.entityLabel,
@@ -319,5 +326,195 @@ export async function diffProjectAudits(input: {
     }
   }
 
+  const cadastroParts: string[] = [];
+  if (patch.name !== undefined && patch.name.trim() !== existing.name) {
+    cadastroParts.push(`nome "${existing.name}" → "${patch.name.trim()}"`);
+  }
+  if (patch.description !== undefined && patch.description !== existing.description) {
+    cadastroParts.push("descrição atualizada");
+  }
+  if (patch.notes !== undefined && patch.notes !== existing.notes) {
+    cadastroParts.push("observações atualizadas");
+  }
+  if (patch.clientId !== undefined && patch.clientId !== existing.clientId) {
+    const clientIds = [existing.clientId, patch.clientId].filter(Boolean) as string[];
+    const clients = clientIds.length
+      ? await prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, name: true } })
+      : [];
+    const clientName = new Map(clients.map((client) => [client.id, client.name]));
+    const oldClient = existing.clientId ? (clientName.get(existing.clientId) ?? "cliente") : "nenhum";
+    const nextClient = patch.clientId ? (clientName.get(patch.clientId) ?? "cliente") : "nenhum";
+    cadastroParts.push(`cliente ${oldClient} → ${nextClient}`);
+  }
+  if (cadastroParts.length) {
+    entries.push({
+      actor,
+      field: "cadastro",
+      entityType: "project",
+      entityId: existing.id,
+      entityLabel: label,
+      summary: `Cadastro: ${cadastroParts.join(" · ")}`,
+      oldValue: {
+        name: existing.name,
+        description: existing.description,
+        notes: existing.notes,
+        clientId: existing.clientId,
+      },
+      newValue: {
+        name: patch.name?.trim() ?? existing.name,
+        description: patch.description ?? existing.description,
+        notes: patch.notes ?? existing.notes,
+        clientId: patch.clientId ?? existing.clientId,
+      },
+    });
+  }
+
   return entries;
+}
+
+function sameStringList(a: string[], b: string[]) {
+  return sameIds(a, b);
+}
+
+function taskPrazoText(task: Pick<Task, "startDate" | "endDate" | "durationDays">) {
+  if (!task.startDate || !task.endDate) return "sem prazo";
+  return prazoText(task.startDate, task.endDate, task.durationDays);
+}
+
+export function taskCreatedAudit(input: {
+  actor: AuditActor;
+  projectId: string;
+  projectName: string;
+  taskName: string;
+  count?: number;
+}): AuditWrite {
+  const count = input.count ?? 1;
+  return {
+    actor: input.actor,
+    field: "tarefa",
+    action: "create",
+    entityType: "project",
+    entityId: input.projectId,
+    entityLabel: input.projectName,
+    summary:
+      count > 1
+        ? `${count} tarefas adicionadas (${input.taskName})`
+        : `Tarefa criada: ${input.taskName}`,
+    newValue: { taskName: input.taskName, count },
+  };
+}
+
+export function taskDeletedAudit(input: {
+  actor: AuditActor;
+  projectId: string;
+  projectName: string;
+  taskName: string;
+}): AuditWrite {
+  return {
+    actor: input.actor,
+    field: "tarefa",
+    action: "delete",
+    entityType: "project",
+    entityId: input.projectId,
+    entityLabel: input.projectName,
+    summary: `Tarefa removida: ${input.taskName}`,
+    oldValue: { taskName: input.taskName },
+  };
+}
+
+export function taskChangeAudit(input: {
+  actor: AuditActor;
+  projectId: string;
+  projectName: string;
+  before: Task;
+  after: Task;
+}): AuditWrite | null {
+  const parts: string[] = [];
+  const { before, after } = input;
+
+  if (before.name !== after.name) {
+    parts.push(`nome "${before.name}" → "${after.name}"`);
+  }
+  if (
+    before.startDate !== after.startDate ||
+    before.endDate !== after.endDate ||
+    before.durationDays !== after.durationDays
+  ) {
+    parts.push(`prazo ${taskPrazoText(before)} → ${taskPrazoText(after)}`);
+  }
+  if (before.progress !== after.progress || before.completed !== after.completed) {
+    if (after.completed) {
+      parts.push("marcada como concluída (100%)");
+    } else {
+      parts.push(`progresso ${before.progress}% → ${after.progress}%`);
+    }
+  }
+  if (!sameStringList(before.assigneeIds, after.assigneeIds)) {
+    parts.push("responsáveis atualizados");
+  }
+  if (before.phase !== after.phase) {
+    parts.push(`fase ${before.phase} → ${after.phase}`);
+  }
+  if (!sameStringList(before.dependencies, after.dependencies)) {
+    parts.push("dependências atualizadas");
+  }
+
+  if (!parts.length) return null;
+
+  return {
+    actor: input.actor,
+    field: "tarefa",
+    entityType: "project",
+    entityId: input.projectId,
+    entityLabel: input.projectName,
+    summary: `Tarefa "${after.name}": ${parts.join(" · ")}`,
+    oldValue: {
+      name: before.name,
+      progress: before.progress,
+      completed: before.completed,
+      startDate: before.startDate,
+      endDate: before.endDate,
+    },
+    newValue: {
+      name: after.name,
+      progress: after.progress,
+      completed: after.completed,
+      startDate: after.startDate,
+      endDate: after.endDate,
+    },
+  };
+}
+
+export function projectCreatedAudit(input: {
+  actor: AuditActor;
+  projectId: string;
+  projectName: string;
+}): AuditWrite {
+  return {
+    actor: input.actor,
+    field: "cadastro",
+    action: "create",
+    entityType: "project",
+    entityId: input.projectId,
+    entityLabel: input.projectName,
+    summary: `Projeto criado: ${input.projectName}`,
+    newValue: { projectName: input.projectName },
+  };
+}
+
+export function projectDeletedAudit(input: {
+  actor: AuditActor;
+  projectId: string;
+  projectName: string;
+}): AuditWrite {
+  return {
+    actor: input.actor,
+    field: "cadastro",
+    action: "delete",
+    entityType: "project",
+    entityId: input.projectId,
+    entityLabel: input.projectName,
+    summary: `Projeto excluído: ${input.projectName}`,
+    oldValue: { projectName: input.projectName },
+  };
 }

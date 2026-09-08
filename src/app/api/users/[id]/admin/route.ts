@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminCollaboratorProfile } from "@/lib/admin-user";
 import { requireAdmin } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
@@ -24,10 +25,22 @@ export async function POST(request: Request, { params }: Params) {
       return jsonError("Aprove o usuário antes de torná-lo administrador.");
     }
 
-    await prisma.user.update({
-      where: { id },
-      data: { isAdmin: body.isAdmin },
+    const email = user.email.trim().toLowerCase();
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { isAdmin: body.isAdmin },
+      });
+
+      const collab = await tx.collaborator.findFirst({ where: { email } });
+      if (collab && body.isAdmin) {
+        await tx.collaborator.update({
+          where: { id: collab.id },
+          data: adminCollaboratorProfile(),
+        });
+      }
     });
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

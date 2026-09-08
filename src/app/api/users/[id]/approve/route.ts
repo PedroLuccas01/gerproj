@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { assertCanAssignArea, requireManagement } from "@/lib/access";
+import { adminCollaboratorProfile } from "@/lib/admin-user";
+import { assertCanAssignArea, requireAdmin, requireManagement } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { requireAccess } from "@/lib/session";
@@ -13,9 +14,12 @@ export async function POST(request: Request, { params }: Params) {
     const access = await requireAccess();
     requireManagement(access);
     const { id } = await params;
-    const body = (await request.json()) as { role?: string; area?: Area };
-    const role = body.role?.trim() ?? "";
-    const area = body.area;
+    const body = (await request.json()) as { role?: string; area?: Area; makeAdmin?: boolean };
+    const makeAdmin = Boolean(body.makeAdmin);
+    if (makeAdmin) requireAdmin(access);
+
+    const role = makeAdmin ? adminCollaboratorProfile().role : (body.role?.trim() ?? "");
+    const area = makeAdmin ? adminCollaboratorProfile().area : body.area;
     if (!role) return jsonError("Informe o cargo.");
     if (!area) return jsonError("Informe a área.");
     assertCanAssignArea(access, area);
@@ -28,7 +32,7 @@ export async function POST(request: Request, { params }: Params) {
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
-        data: { status: "active" },
+        data: { status: "active", isAdmin: makeAdmin },
       });
       const collab = await tx.collaborator.findFirst({ where: { email } });
       if (collab) {

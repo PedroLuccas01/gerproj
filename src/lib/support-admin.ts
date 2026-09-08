@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { adminCollaboratorProfile } from "@/lib/admin-user";
 import { detachInternalCollaboratorFromProjects } from "@/lib/internal-collaborator";
 import { prisma } from "@/lib/prisma";
 import { isSupportLogin, SUPPORT_LOGIN } from "@/lib/support-ident";
@@ -32,11 +33,15 @@ export async function ensureSupportAdmin() {
       data: {
         name: SUPPORT_NAME,
         email,
-        role: "Administrador",
-        area: "gestao",
+        ...adminCollaboratorProfile(),
         phone: "",
         active: true,
       },
+    });
+  } else {
+    await prisma.collaborator.update({
+      where: { id: collab.id },
+      data: { name: SUPPORT_NAME, ...adminCollaboratorProfile(), active: true },
     });
   }
 

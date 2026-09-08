@@ -28,7 +28,7 @@ export function AuditLogPanel({
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams({ limit: "120" });
+    const params = new URLSearchParams({ limit: "200" });
     if (projectId) {
       params.set("entityType", "project");
       params.set("entityId", projectId);
@@ -82,7 +82,13 @@ export function AuditLogPanel({
             <p className="text-sm text-ink">{item.summary}</p>
             <p className="mt-0.5 text-xs text-muted">
               {item.actorName}
-              {item.action === "auto" ? " · automático" : ""}
+              {item.action === "auto"
+                ? " · automático"
+                : item.action === "create"
+                  ? " · criação"
+                  : item.action === "delete"
+                    ? " · exclusão"
+                    : ""}
               {" · "}
               {formatWhen(item.createdAt)}
               {!projectId && item.entityType === "project" ? (

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireManagement } from "@/lib/access";
-import { toAuditActor } from "@/lib/audit";
+import { recordAudit, taskChangeAudit, toAuditActor } from "@/lib/audit";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { todayIso } from "@/lib/dates";
 import { mapTask, parseOptionalDate } from "@/lib/mappers";
@@ -18,8 +18,13 @@ export async function POST(request: Request, { params }: Params) {
     requireManagement(access);
     const { id } = await params;
     const body = (await request.json().catch(() => ({}))) as { progress?: number };
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const existing = await prisma.task.findUnique({
+      where: { id },
+      include: { project: { select: { name: true } } },
+    });
     if (!existing) return jsonError("Tarefa não encontrada.", 404);
+
+    const actor = toAuditActor(access);
 
     const rows = await prisma.task.findMany({
       where: { projectId: existing.projectId },
@@ -53,9 +58,22 @@ export async function POST(request: Request, { params }: Params) {
           }),
         ),
       );
+
+      const primaryBefore = current.find((task) => task.id === id);
+      const primaryAfter = next.find((task) => task.id === id);
+      if (primaryBefore && primaryAfter) {
+        const audit = taskChangeAudit({
+          actor,
+          projectId: existing.projectId,
+          projectName: existing.project.name,
+          before: primaryBefore,
+          after: primaryAfter,
+        });
+        if (audit) await recordAudit(audit);
+      }
     }
 
-    const projectStatus = await syncProjectStatusFromSchedule(existing.projectId, toAuditActor(access));
+    const projectStatus = await syncProjectStatusFromSchedule(existing.projectId, actor);
     return NextResponse.json({ tasks: next, projectId: existing.projectId, projectStatus });
   } catch (error) {
     return handleApiError(error);

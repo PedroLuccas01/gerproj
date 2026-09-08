@@ -1,10 +1,10 @@
 "use client";
 
-import { Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
+import { Paperclip, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CashSummaryCards } from "@/components/cash/CashSummaryCards";
 import { CashTransactionModal } from "@/components/cash/CashTransactionModal";
-import { Button, TextInput, cn } from "@/components/ui";
+import { Button, cn } from "@/components/ui";
 import { useFeedback } from "@/lib/feedback";
 import { formatBRL } from "@/lib/format";
 import type { CashState, CashTransaction } from "@/lib/cash-types";
@@ -67,14 +67,29 @@ export function CashTransactionsPanel({
             ) : null}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <TextInput
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar lançamentos..."
-            className="w-56"
-          />
+        <div className="flex w-full min-w-[280px] flex-1 flex-wrap items-stretch justify-end gap-2 sm:max-w-xl">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar lançamentos..."
+              className="h-10 w-full rounded-lg border border-line bg-control py-2 pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-focus"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:bg-hover hover:text-ink"
+                title="Limpar busca"
+                aria-label="Limpar busca"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
           <Button
+            className="h-10 shrink-0 px-4"
             onClick={() => {
               setEditing(null);
               setOpen(true);

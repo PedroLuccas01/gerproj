@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireManagement } from "@/lib/access";
-import { recordAudit, statusAudit, toAuditActor } from "@/lib/audit";
+import { recordAudit, statusAudit, taskCreatedAudit, toAuditActor } from "@/lib/audit";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { todayIso } from "@/lib/dates";
 import { mapTask, parseOptionalDate } from "@/lib/mappers";
@@ -63,6 +63,15 @@ export async function POST(request: Request) {
         endDate: parseOptionalDate(inheritedSchedule.endDate),
       },
     });
+
+    await recordAudit(
+      taskCreatedAudit({
+        actor: toAuditActor(access),
+        projectId: body.projectId,
+        projectName: project.name,
+        taskName: created.name,
+      }),
+    );
 
     if (project.status === "concluido") {
       await prisma.project.update({

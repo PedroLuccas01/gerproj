@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { isPrismaCode } from "@/lib/prisma";
 
-export function jsonError(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+export function jsonError(message: string, status = 400, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
 }
 
 export function handleApiError(error: unknown) {
@@ -11,6 +11,9 @@ export function handleApiError(error: unknown) {
   }
   if (error instanceof Error && error.message === "FORBIDDEN") {
     return jsonError("Sem permissão.", 403);
+  }
+  if (error instanceof Error && error.message === "CASH_LOCKED") {
+    return jsonError("Confirme sua senha para acessar o caixa.", 403, { code: "CASH_LOCKED" });
   }
   if (error instanceof Error && error.message === "NOT_FOUND") {
     return jsonError("Não encontrado.", 404);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireManagement } from "@/lib/access";
-import { recordAudit, statusAudit, toAuditActor } from "@/lib/audit";
+import { recordAudit, statusAudit, taskCreatedAudit, toAuditActor } from "@/lib/audit";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { publicCollaboratorWhere } from "@/lib/internal-collaborator";
 import { mapTask, parseOptionalDate } from "@/lib/mappers";
@@ -167,6 +167,17 @@ export async function POST(request: Request) {
     });
     const byId = new Map(rows.map((row) => [row.id, mapTask(row)]));
     const tasks = createdIds.map((id) => byId.get(id)!).filter(Boolean);
+
+    await recordAudit(
+      taskCreatedAudit({
+        actor: toAuditActor(access),
+        projectId: body.projectId,
+        projectName: project.name,
+        taskName: tree.name,
+        count: createdIds.length,
+      }),
+    );
+
     return NextResponse.json({
       rootId: idMap.get(tree.sourceId) ?? tasks[0]?.id,
       tasks,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireManagement } from "@/lib/access";
+import { projectCreatedAudit, recordAudit, toAuditActor } from "@/lib/audit";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import {
   sanitizeLeaderId,
@@ -40,6 +41,13 @@ export async function POST(request: Request) {
       },
       include: { team: true },
     });
+    await recordAudit(
+      projectCreatedAudit({
+        actor: toAuditActor(access),
+        projectId: created.id,
+        projectName: created.name,
+      }),
+    );
     return NextResponse.json(mapProject(created));
   } catch (error) {
     return handleApiError(error);

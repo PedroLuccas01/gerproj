@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { diffProjectAudits, recordAudits, toAuditActor } from "@/lib/audit";
+import { diffProjectAudits, projectCreatedAudit, projectDeletedAudit, recordAudit, recordAudits, toAuditActor } from "@/lib/audit";
 import { requireManagement } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import {
@@ -85,6 +85,15 @@ export async function DELETE(_request: Request, { params }: Params) {
     const access = await requireAccess();
     requireManagement(access);
     const { id } = await params;
+    const existing = await prisma.project.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!existing) return jsonError("Projeto não encontrado.", 404);
+    await recordAudit(
+      projectDeletedAudit({
+        actor: toAuditActor(access),
+        projectId: existing.id,
+        projectName: existing.name,
+      }),
+    );
     await prisma.project.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

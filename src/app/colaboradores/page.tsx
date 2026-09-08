@@ -3,7 +3,7 @@
 import { Pencil, Shield, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Modal } from "@/components/Modal";
-import { Button, Field, Select, TextInput } from "@/components/ui";
+import { Button, Field, Select, TextInput, cn } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { AREA_LABEL } from "@/lib/constants";
 import { useFeedback } from "@/lib/feedback";
@@ -42,6 +42,7 @@ export default function ColaboradoresPage() {
   const [accounts, setAccounts] = useState<AccountUser[]>([]);
   const [approveRole, setApproveRole] = useState<Record<string, string>>({});
   const [approveArea, setApproveArea] = useState<Record<string, Area>>({});
+  const [approveMakeAdmin, setApproveMakeAdmin] = useState<Record<string, boolean>>({});
 
   const areaOptions = (Object.keys(AREA_LABEL) as Area[]).filter(
     (area) => isAdmin || area !== "gestao",
@@ -114,8 +115,9 @@ export default function ColaboradoresPage() {
   }
 
   async function approve(account: AccountUser) {
-    const role = (approveRole[account.id] ?? "").trim();
-    const area = approveArea[account.id] ?? "automacao";
+    const makeAdmin = Boolean(approveMakeAdmin[account.id]);
+    const role = makeAdmin ? "Administrador" : (approveRole[account.id] ?? "").trim();
+    const area = makeAdmin ? "gestao" : (approveArea[account.id] ?? "automacao");
     if (!role) {
       notify({ type: "warning", title: "Informe o cargo para aprovar." });
       return;
@@ -123,7 +125,7 @@ export default function ColaboradoresPage() {
     const res = await fetch(`/api/users/${account.id}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role, area }),
+      body: JSON.stringify({ role, area, makeAdmin }),
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -153,10 +155,21 @@ export default function ColaboradoresPage() {
   }
 
   async function toggleAdmin(account: AccountUser) {
+    const nextAdmin = !account.isAdmin;
+    const ok = await confirm({
+      title: nextAdmin ? "Tornar administrador" : "Remover administrador",
+      description: nextAdmin
+        ? `${account.name} terá acesso total, incluindo Controle de Caixa, e poderá nomear outros administradores.`
+        : `${account.name} perderá o acesso de administrador e ao Controle de Caixa.`,
+      confirmLabel: nextAdmin ? "Tornar admin" : "Remover admin",
+      tone: nextAdmin ? "info" : "danger",
+    });
+    if (!ok) return;
+
     const res = await fetch(`/api/users/${account.id}/admin`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isAdmin: !account.isAdmin }),
+      body: JSON.stringify({ isAdmin: nextAdmin }),
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -165,9 +178,10 @@ export default function ColaboradoresPage() {
     }
     notify({
       type: "success",
-      title: account.isAdmin ? "Admin removido" : "Usuário tornado admin",
+      title: nextAdmin ? "Administrador definido" : "Acesso admin removido",
     });
     await loadUsers();
+    window.location.reload();
   }
 
   const pending = accounts.filter((account) => account.status === "pending");
@@ -188,7 +202,9 @@ export default function ColaboradoresPage() {
           <p className="mt-2 text-sm text-muted">Nenhum cadastro pendente.</p>
         ) : (
           <ul className="mt-4 space-y-3">
-            {pending.map((account) => (
+            {pending.map((account) => {
+              const makeAdmin = Boolean(approveMakeAdmin[account.id]);
+              return (
               <li
                 key={account.id}
                 className="flex flex-col gap-3 rounded-lg border border-line-subtle p-3 lg:flex-row lg:items-end"
@@ -197,25 +213,43 @@ export default function ColaboradoresPage() {
                   <div className="font-medium text-ink">{account.name}</div>
                   <div className="text-xs text-muted">{account.email}</div>
                 </div>
+                {isAdmin ? (
+                  <label className="flex items-center gap-2 text-xs font-medium text-muted lg:pb-2">
+                    <input
+                      type="checkbox"
+                      className="rounded border-line"
+                      checked={makeAdmin}
+                      onChange={(e) =>
+                        setApproveMakeAdmin((prev) => ({
+                          ...prev,
+                          [account.id]: e.target.checked,
+                        }))
+                      }
+                    />
+                    Tornar administrador
+                  </label>
+                ) : null}
                 <label className="block text-xs font-medium text-muted">
                   Cargo
                   <TextInput
                     className="mt-1"
-                    value={approveRole[account.id] ?? ""}
+                    value={makeAdmin ? "Administrador" : (approveRole[account.id] ?? "")}
                     onChange={(e) =>
                       setApproveRole((prev) => ({ ...prev, [account.id]: e.target.value }))
                     }
                     placeholder="Ex: Projetista"
+                    disabled={makeAdmin}
                   />
                 </label>
                 <label className="block text-xs font-medium text-muted">
                   Área
                   <Select
                     className="mt-1"
-                    value={approveArea[account.id] ?? "automacao"}
+                    value={makeAdmin ? "gestao" : (approveArea[account.id] ?? "automacao")}
                     onChange={(e) =>
                       setApproveArea((prev) => ({ ...prev, [account.id]: e.target.value as Area }))
                     }
+                    disabled={makeAdmin}
                   >
                     {areaOptions.map((area) => (
                       <option key={area} value={area}>
@@ -231,7 +265,8 @@ export default function ColaboradoresPage() {
                   </Button>
                 </div>
               </li>
-            ))}
+            );
+            })}
           </ul>
         )}
       </section>
@@ -244,6 +279,7 @@ export default function ColaboradoresPage() {
               <th className="px-4 py-3">Cargo</th>
               <th className="px-4 py-3">Área</th>
               <th className="px-4 py-3">E-mail</th>
+              <th className="px-4 py-3">Acesso</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3" />
             </tr>
@@ -251,7 +287,7 @@ export default function ColaboradoresPage() {
           <tbody>
             {state.collaborators.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">
+                <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted">
                   Nenhum colaborador cadastrado ainda.
                 </td>
               </tr>
@@ -273,6 +309,19 @@ export default function ColaboradoresPage() {
                   <td className="px-4 py-3 text-muted">{AREA_LABEL[person.area]}</td>
                   <td className="px-4 py-3 text-muted">{person.email}</td>
                   <td className="px-4 py-3">
+                    {account?.isAdmin ? (
+                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                        Administrador
+                      </span>
+                    ) : person.area === "gestao" ? (
+                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                        Gestão
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted">Colaborador</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         person.active
@@ -285,14 +334,19 @@ export default function ColaboradoresPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     {isAdmin && account && account.status === "active" ? (
-                      <button
+                      <Button
                         type="button"
+                        variant={account.isAdmin ? "ghost" : "secondary"}
+                        className={cn(
+                          "mr-1 h-8 px-2 text-xs",
+                          account.isAdmin && "text-red-600 hover:text-red-700",
+                        )}
                         onClick={() => void toggleAdmin(account)}
-                        className="mr-1 rounded p-1 text-muted hover:bg-hover"
                         title={account.isAdmin ? "Remover admin" : "Tornar admin"}
                       >
-                        <Shield className="h-4 w-4" />
-                      </button>
+                        <Shield className="mr-1 inline h-3.5 w-3.5" />
+                        {account.isAdmin ? "Remover admin" : "Tornar admin"}
+                      </Button>
                     ) : null}
                     {canManage ? (
                     <button

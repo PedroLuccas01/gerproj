@@ -160,12 +160,14 @@ export default function ProjetoDetalhePage() {
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <h2 className="text-sm font-semibold text-navy">Histórico de alterações</h2>
-        <p className="mt-1 text-xs text-muted">Prazo, status, orçamento e equipe deste projeto.</p>
+        <p className="mt-1 text-xs text-muted">
+          Tarefas, cadastro, prazo, status, orçamento e equipe deste projeto.
+        </p>
         <div className="mt-3">
           <AuditLogPanel
             projectId={project.id}
             refreshKey={historyTick}
-            emptyText="Nenhuma alteração de prazo, status, orçamento ou equipe neste projeto."
+            emptyText="Nenhuma alteração registrada neste projeto."
           />
         </div>
       </section>
