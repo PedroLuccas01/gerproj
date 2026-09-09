@@ -100,6 +100,7 @@ export function AuditLogPanel({
                 </>
               ) : null}
               {!projectId && item.entityType === "user" ? ` · ${item.entityLabel}` : null}
+              {!projectId && item.entityType === "caixa" ? ` · ${item.entityLabel}` : null}
             </p>
           </div>
         </li>

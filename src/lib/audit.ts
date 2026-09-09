@@ -116,7 +116,12 @@ export function mapAuditEvent(row: {
           : row.action === "delete"
             ? "delete"
             : "update",
-    entityType: row.entityType === "user" ? "user" : "project",
+    entityType:
+      row.entityType === "user"
+        ? "user"
+        : row.entityType === "caixa"
+          ? "caixa"
+          : "project",
     entityId: row.entityId,
     entityLabel: row.entityLabel,
     summary: row.summary,
@@ -516,5 +521,36 @@ export function projectDeletedAudit(input: {
     entityLabel: input.projectName,
     summary: `Projeto excluído: ${input.projectName}`,
     oldValue: { projectName: input.projectName },
+  };
+}
+
+export function cashResetAudit(input: {
+  actor: AuditActor;
+  transactionCount: number;
+  attachmentCount: number;
+  openingBalance: number;
+  companyName: string;
+}): AuditWrite {
+  const company = input.companyName.trim() || "sem nome";
+  return {
+    actor: input.actor,
+    field: "caixa",
+    action: "delete",
+    entityType: "caixa",
+    entityId: "default",
+    entityLabel: "Controle de caixa",
+    summary: `Registros do caixa zerados por ${input.actor.name}: ${input.transactionCount} lançamento(s), ${input.attachmentCount} anexo(s). Empresa "${company}", saldo inicial R$ ${formatBRL(input.openingBalance)}.`,
+    oldValue: {
+      transactionCount: input.transactionCount,
+      attachmentCount: input.attachmentCount,
+      openingBalance: input.openingBalance,
+      companyName: input.companyName,
+    },
+    newValue: {
+      transactionCount: 0,
+      attachmentCount: 0,
+      openingBalance: 0,
+      companyName: "",
+    },
   };
 }

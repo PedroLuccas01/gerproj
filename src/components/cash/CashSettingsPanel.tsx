@@ -3,6 +3,7 @@
 import { Download, Plus, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CashImportModal } from "@/components/cash/CashImportModal";
+import { CashResetModal } from "@/components/cash/CashResetModal";
 import { Button, Field, Select, TextInput } from "@/components/ui";
 import { useFeedback } from "@/lib/feedback";
 import { parseBRL } from "@/lib/format";
@@ -25,6 +26,7 @@ export function CashSettingsPanel({
   const [newCategoryType, setNewCategoryType] = useState<CashFlowType>("out");
   const [newMethodName, setNewMethodName] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -109,6 +111,26 @@ export function CashSettingsPanel({
     await onRefresh();
   }
 
+  async function resetCash(password: string) {
+    const response = await fetch("/api/cash/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        password,
+        confirm: "ZERAR REGISTROS CAIXA",
+      }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) {
+      throw new Error(body.error ?? "Não foi possível zerar os registros.");
+    }
+
+    await onRefresh();
+    setCompanyName("");
+    setOpeningBalanceText("0,00");
+    notify({ type: "success", title: "Registros do caixa zerados" });
+  }
+
   async function exportExcel() {
     setExporting(true);
     try {
@@ -173,6 +195,19 @@ export function CashSettingsPanel({
         <p className="mt-2 text-sm text-muted">
           Use o mesmo layout da planilha base (Lançamentos, Resumo mensal e Listas).
         </p>
+        <div className="mt-4 border-t border-line-subtle pt-4">
+          <p className="text-sm text-muted">
+            Remove todos os lançamentos e restaura o caixa para começar do zero. Exige sua senha
+            e fica registrado no histórico.
+          </p>
+          <Button
+            variant="ghost"
+            className="mt-2 text-red-600 hover:text-red-700 dark:text-red-400"
+            onClick={() => setResetOpen(true)}
+          >
+            ZERAR REGISTROS CAIXA
+          </Button>
+        </div>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -262,6 +297,13 @@ export function CashSettingsPanel({
         onClose={() => setImportOpen(false)}
         hasExistingData={state.transactions.length > 0}
         onImported={onRefresh}
+      />
+
+      <CashResetModal
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        transactionCount={state.transactions.length}
+        onReset={resetCash}
       />
     </div>
   );

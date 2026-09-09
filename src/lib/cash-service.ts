@@ -6,7 +6,8 @@ import {
   mapCashSettings,
   mapCashTransaction,
 } from "@/lib/cash-mappers";
-import { ensureCashSeed } from "@/lib/cash-seed";
+import { deleteCommentAttachment } from "@/lib/comment-blob";
+import { DEFAULT_CASH_CATEGORIES, DEFAULT_PAYMENT_METHODS, ensureCashSeed } from "@/lib/cash-seed";
 import type { CashState } from "@/lib/cash-types";
 import { prisma } from "@/lib/prisma";
 
@@ -74,4 +75,37 @@ export async function resolvePaymentMethodId(name: string) {
     },
   });
   return created.id;
+}
+
+export async function resetCashData() {
+  const attachments = await prisma.cashTransactionAttachment.findMany({
+    select: { pathname: true },
+  });
+  for (const { pathname } of attachments) {
+    await deleteCommentAttachment(pathname);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.cashTransaction.deleteMany();
+    await tx.cashCategory.deleteMany();
+    await tx.cashPaymentMethod.deleteMany();
+    await tx.cashSettings.upsert({
+      where: { id: "default" },
+      create: { id: "default", openingBalance: 0, companyName: "" },
+      update: { openingBalance: 0, companyName: "" },
+    });
+    await tx.cashCategory.createMany({
+      data: DEFAULT_CASH_CATEGORIES.map((item, index) => ({
+        name: item.name,
+        flowType: item.flowType,
+        sortOrder: index,
+      })),
+    });
+    await tx.cashPaymentMethod.createMany({
+      data: DEFAULT_PAYMENT_METHODS.map((name, index) => ({
+        name,
+        sortOrder: index,
+      })),
+    });
+  });
 }

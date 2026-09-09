@@ -21,7 +21,9 @@ export async function GET(request: Request) {
     const items = await prisma.auditLog.findMany({
       where: {
         ...(isAuditField(field) ? { field } : {}),
-        ...(entityType === "project" || entityType === "user" ? { entityType } : {}),
+        ...(entityType === "project" || entityType === "user" || entityType === "caixa"
+          ? { entityType }
+          : {}),
         ...(entityId ? { entityId } : {}),
       },
       orderBy: { createdAt: "desc" },
