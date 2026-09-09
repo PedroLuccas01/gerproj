@@ -11,26 +11,56 @@ function cellValue(sheet: XLSX.WorkSheet, address: string): unknown {
   return sheet[address]?.v;
 }
 
+function isValidCalendarDate(year: number, month: number, day: number) {
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function toIsoDate(year: number, month: number, day: number) {
+  if (!isValidCalendarDate(year, month, day)) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function parseExcelDate(value: unknown): string | null {
   if (value == null || value === "") return null;
   if (typeof value === "number") {
     const parsed = XLSX.SSF.parse_date_code(value);
     if (!parsed) return null;
-    const y = parsed.y;
-    const m = String(parsed.m).padStart(2, "0");
-    const d = String(parsed.d).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    return toIsoDate(parsed.y, parsed.m, parsed.d);
   }
   const raw = String(value).trim();
   const br = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (br) {
-    const [, dd, mm, yyyy] = br;
-    return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    const day = Number(br[1]);
+    const month = Number(br[2]);
+    const year = Number(br[3]);
+    return toIsoDate(year, month, day);
+  }
+  const brShort = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+  if (brShort) {
+    const day = Number(brShort[1]);
+    const month = Number(brShort[2]);
+    let year = Number(brShort[3]);
+    if (year < 100) year += year >= 70 ? 1900 : 2000;
+    return toIsoDate(year, month, day);
   }
   const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (iso) return raw;
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = Number(iso[3]);
+    return toIsoDate(year, month, day);
+  }
   const date = new Date(raw);
-  if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  if (!Number.isNaN(date.getTime())) {
+    return toIsoDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+  }
   return null;
 }
 

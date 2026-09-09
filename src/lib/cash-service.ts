@@ -170,8 +170,11 @@ export async function importCashTransactions(input: {
         const paymentMethodId = await resolveMethodId(row.paymentMethodName);
         if (!categoryId || !paymentMethodId) continue;
 
+        const parsedDate = new Date(`${row.date}T12:00:00.000Z`);
+        if (Number.isNaN(parsedDate.getTime())) continue;
+
         rows.push({
-          date: new Date(`${row.date}T12:00:00.000Z`),
+          date: parsedDate,
           description: row.description,
           categoryId,
           paymentMethodId,
