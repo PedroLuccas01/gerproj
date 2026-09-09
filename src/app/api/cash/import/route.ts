@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { requireCashAdmin } from "@/lib/cash-access";
-import { resolveCategoryId, resolvePaymentMethodId } from "@/lib/cash-service";
-import { prisma } from "@/lib/prisma";
+import { importCashTransactions } from "@/lib/cash-service";
 import type { CashBalanceImportMode, CashImportTransaction } from "@/lib/cash-types";
+
+export const maxDuration = 60;
 
 type ImportBody = {
   balanceMode?: CashBalanceImportMode;
@@ -22,47 +23,19 @@ export async function POST(request: Request) {
       return jsonError("Modo de saldo inválido.");
     }
 
-    const rows = body.transactions ?? [];
-    const toImport = rows.filter((tx) => !tx.invalid && !tx.duplicate);
-    if (toImport.length === 0) return jsonError("Nenhum lançamento válido para importar.");
-
-    const settings = await prisma.cashSettings.findUniqueOrThrow({ where: { id: "default" } });
-    let openingBalance = settings.openingBalance;
-    if (balanceMode === "replace") openingBalance = body.importedOpeningBalance ?? 0;
-    if (balanceMode === "sum") {
-      openingBalance = settings.openingBalance + (body.importedOpeningBalance ?? 0);
-    }
-
-    const companyName =
-      body.useImportedCompanyName && body.importedCompanyName?.trim()
-        ? body.importedCompanyName.trim()
-        : settings.companyName;
-
-    await prisma.cashSettings.update({
-      where: { id: "default" },
-      data: { openingBalance, companyName },
+    const imported = await importCashTransactions({
+      balanceMode,
+      useImportedCompanyName: Boolean(body.useImportedCompanyName),
+      importedOpeningBalance: body.importedOpeningBalance ?? 0,
+      importedCompanyName: body.importedCompanyName ?? "",
+      transactions: body.transactions ?? [],
     });
 
-    for (const row of toImport) {
-      const categoryId = await resolveCategoryId(row.categoryName, row.flowType);
-      const paymentMethodId = await resolvePaymentMethodId(row.paymentMethodName);
-      if (!categoryId || !paymentMethodId) continue;
-
-      await prisma.cashTransaction.create({
-        data: {
-          date: new Date(`${row.date}T12:00:00`),
-          description: row.description,
-          categoryId,
-          paymentMethodId,
-          documentRef: row.documentRef,
-          amount: row.amount,
-          flowType: row.flowType,
-        },
-      });
-    }
-
-    return NextResponse.json({ imported: toImport.length });
+    return NextResponse.json({ imported });
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith("IMPORT_")) {
+      return jsonError(error.message.replace(/^IMPORT_/, ""));
+    }
     return handleApiError(error);
   }
 }

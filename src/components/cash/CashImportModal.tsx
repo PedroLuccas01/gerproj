@@ -126,6 +126,7 @@ export function CashImportModal({
         description: `${result.imported} lançamento(s) incluído(s).`,
       });
     } catch (error) {
+      await onImported().catch(() => undefined);
       notify({
         type: "error",
         title: "Não foi possível importar",
