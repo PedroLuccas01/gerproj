@@ -35,8 +35,8 @@ export async function POST(request: Request) {
       return jsonError("Senha incorreta.", 401);
     }
 
-    await setCashUnlock(access.id);
-    return NextResponse.json({ unlocked: true });
+    const unlockToken = await setCashUnlock(access.id);
+    return NextResponse.json({ unlocked: true, unlockToken });
   } catch (error) {
     return handleApiError(error);
   }

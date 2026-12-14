@@ -1,7 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 export const CASH_UNLOCK_COOKIE = "pdef_cash_unlock";
+export const CASH_UNLOCK_HEADER = "x-cash-unlock";
 const UNLOCK_TTL = "4h";
 
 function secret() {
@@ -10,13 +11,17 @@ function secret() {
   return new TextEncoder().encode(value);
 }
 
-export async function setCashUnlock(userId: string) {
-  const token = await new SignJWT({ scope: "cash" })
+export async function createCashUnlockToken(userId: string) {
+  return new SignJWT({ scope: "cash" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
     .setExpirationTime(UNLOCK_TTL)
     .sign(secret());
+}
+
+export async function setCashUnlock(userId: string) {
+  const token = await createCashUnlockToken(userId);
 
   const jar = await cookies();
   jar.set(CASH_UNLOCK_COOKIE, token, {
@@ -25,6 +30,8 @@ export async function setCashUnlock(userId: string) {
     secure: process.env.NODE_ENV === "production",
     path: "/",
   });
+
+  return token;
 }
 
 export async function clearCashUnlock() {
@@ -38,9 +45,18 @@ export async function clearCashUnlock() {
   });
 }
 
-export async function isCashUnlocked(userId: string) {
+async function readCashUnlockToken() {
   const jar = await cookies();
-  const token = jar.get(CASH_UNLOCK_COOKIE)?.value;
+  const fromCookie = jar.get(CASH_UNLOCK_COOKIE)?.value;
+  if (fromCookie) return fromCookie;
+
+  const headerStore = await headers();
+  const fromHeader = headerStore.get(CASH_UNLOCK_HEADER)?.trim();
+  return fromHeader || null;
+}
+
+export async function isCashUnlocked(userId: string) {
+  const token = await readCashUnlockToken();
   if (!token) return false;
   try {
     const { payload } = await jwtVerify(token, secret());
