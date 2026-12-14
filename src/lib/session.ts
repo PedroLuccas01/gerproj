@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { toAuthUser } from "@/lib/access";
 import { SESSION_COOKIE, type AuthUser, type SessionUser } from "@/lib/auth-types";
 
@@ -11,13 +11,17 @@ function secret() {
   return new TextEncoder().encode(value);
 }
 
-export async function createSession(user: SessionUser) {
-  const token = await new SignJWT({ email: user.email, name: user.name })
+export async function createSessionToken(user: SessionUser) {
+  return new SignJWT({ email: user.email, name: user.name })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
     .setExpirationTime("12h")
     .sign(secret());
+}
+
+export async function createSession(user: SessionUser) {
+  const token = await createSessionToken(user);
 
   const jar = await cookies();
   jar.set(COOKIE, token, {
@@ -26,6 +30,8 @@ export async function createSession(user: SessionUser) {
     secure: process.env.NODE_ENV === "production",
     path: "/",
   });
+
+  return token;
 }
 
 export async function clearSession() {
@@ -39,9 +45,17 @@ export async function clearSession() {
   });
 }
 
+async function readBearerToken() {
+  const headerStore = await headers();
+  const authorization = headerStore.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) return null;
+  const token = authorization.slice("Bearer ".length).trim();
+  return token || null;
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   const jar = await cookies();
-  const token = jar.get(COOKIE)?.value;
+  const token = jar.get(COOKIE)?.value ?? (await readBearerToken());
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());

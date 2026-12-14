@@ -37,8 +37,8 @@ export async function POST(request: Request) {
     });
 
     const session = { id: user.id, name: user.name, email: user.email };
-    await createSession(session);
-    return NextResponse.json({ user: await toAuthUser(session) });
+    const token = await createSession(session);
+    return NextResponse.json({ user: await toAuthUser(session), token });
   } catch (error) {
     return handleApiError(error);
   }
