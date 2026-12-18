@@ -56,8 +56,8 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-page p-4 sm:p-6">
-      <div className="flex h-[785px] w-[1198px] max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[20px] border border-line bg-white shadow-[0_24px_80px_rgba(0,0,0,0.35)]">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-page p-4 sm:p-6">
+      <div className="flex w-full max-w-[1198px] flex-col overflow-hidden rounded-[20px] border border-line bg-white shadow-[0_24px_80px_rgba(0,0,0,0.35)] lg:h-[785px] lg:max-h-[calc(100dvh-2rem)] lg:w-[1198px] lg:flex-row">
         <aside className="relative hidden h-full w-[599px] shrink-0 overflow-hidden lg:block">
           <Image
             src="/login-hero.png"
@@ -92,7 +92,7 @@ export function LoginScreen() {
           </div>
         </aside>
 
-        <section className="flex h-full min-w-0 flex-1 flex-col bg-white px-8 py-8 sm:px-12">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white px-5 py-6 sm:px-8 sm:py-8 lg:h-full lg:px-12">
           <div className="mb-6 lg:hidden">
             <BrandMark onLight />
           </div>

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { toAuthUser } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
-import { createSession } from "@/lib/session";
+import { createSession, isMobileClient, MOBILE_SESSION_TTL } from "@/lib/session";
 import { ensureSupportAdmin } from "@/lib/support-admin";
 
 export async function POST(request: Request) {
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     }
 
     const session = { id: user.id, name: user.name, email: user.email };
-    const token = await createSession(session);
+    const token = await createSession(session, isMobileClient(request) ? MOBILE_SESSION_TTL : undefined);
     return NextResponse.json({ user: await toAuthUser(session), token });
   } catch (error) {
     return handleApiError(error);

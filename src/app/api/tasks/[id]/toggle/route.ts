@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireManagement } from "@/lib/access";
+import { assertCanViewProject } from "@/lib/access";
 import { recordAudit, taskChangeAudit, toAuditActor } from "@/lib/audit";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { todayIso } from "@/lib/dates";
@@ -15,14 +15,22 @@ type Params = { params: Promise<{ id: string }> };
 export async function POST(request: Request, { params }: Params) {
   try {
     const access = await requireAccess();
-    requireManagement(access);
     const { id } = await params;
     const body = (await request.json().catch(() => ({}))) as { progress?: number };
     const existing = await prisma.task.findUnique({
       where: { id },
-      include: { project: { select: { name: true } } },
+      include: {
+        project: { select: { name: true } },
+        assignees: { select: { collaboratorId: true } },
+        children: { select: { id: true }, take: 1 },
+      },
     });
     if (!existing) return jsonError("Tarefa não encontrada.", 404);
+    await assertCanViewProject(access, existing.projectId);
+    const assigned = existing.assignees.some((row) => row.collaboratorId === access.collaboratorId);
+    if (!access.isManagement && (!assigned || existing.children.length > 0)) {
+      return jsonError("Você só pode atualizar o avanço das suas atividades.", 403);
+    }
 
     const actor = toAuditActor(access);
 

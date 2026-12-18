@@ -1,6 +1,7 @@
 import type { HistoryNotificationReason } from "@prisma/client";
 import { getInternalCollaboratorId } from "@/lib/internal-collaborator";
 import { prisma } from "@/lib/prisma";
+import { sendPushToCollaborators } from "@/lib/push-notifications";
 import { assigneeIds, TASK_ASSIGNEE_INCLUDE } from "@/lib/task-assignees";
 
 const REASON_RANK: Record<HistoryNotificationReason, number> = {
@@ -113,6 +114,11 @@ export async function createHistoryNotifications(input: {
     })),
     skipDuplicates: true,
   });
+
+  void pushHistoryAlerts({
+    entryId: input.entryId,
+    recipientReasons: recipients,
+  });
 }
 
 export async function notifyNewMentions(input: {
@@ -127,8 +133,10 @@ export async function notifyNewMentions(input: {
   if (!added.length) return;
 
   const authorCollaboratorId = await collaboratorIdForEmail(input.authorEmail);
+  const recipients = new Map<string, HistoryNotificationReason>();
   for (const collaboratorId of added) {
     if (collaboratorId === authorCollaboratorId) continue;
+    recipients.set(collaboratorId, "mention");
     await prisma.projectHistoryNotification.upsert({
       where: {
         entryId_collaboratorId: {
@@ -143,6 +151,60 @@ export async function notifyNewMentions(input: {
         reason: "mention",
       },
     });
+  }
+
+  if (recipients.size) {
+    void pushHistoryAlerts({
+      entryId: input.entryId,
+      recipientReasons: recipients,
+    });
+  }
+}
+
+async function pushHistoryAlerts(input: {
+  entryId: string;
+  recipientReasons: Map<string, HistoryNotificationReason>;
+}) {
+  try {
+    const entry = await prisma.projectHistoryEntry.findUnique({
+      where: { id: input.entryId },
+      include: {
+        project: { select: { id: true, name: true } },
+        task: { select: { id: true, seq: true, name: true } },
+      },
+    });
+    if (!entry) return;
+
+    const byReason = new Map<HistoryNotificationReason, string[]>();
+    for (const [collaboratorId, reason] of input.recipientReasons.entries()) {
+      const list = byReason.get(reason) ?? [];
+      list.push(collaboratorId);
+      byReason.set(reason, list);
+    }
+
+    for (const [reason, collaboratorIds] of byReason.entries()) {
+      const copy = historyNotificationCopy({
+        reason,
+        taskId: entry.taskId,
+        taskSeq: entry.task?.seq ?? null,
+        taskName: entry.task?.name ?? null,
+        projectName: entry.project.name,
+        authorName: entry.authorName,
+      });
+      await sendPushToCollaborators({
+        collaboratorIds,
+        title: copy.title,
+        body: copy.description,
+        data: {
+          href: historyNotificationHref(entry.project.id, entry.taskId),
+          kind: "alert",
+          projectId: entry.project.id,
+          taskId: entry.taskId,
+        },
+      });
+    }
+  } catch (error) {
+    console.error("[push] history alert failed", error);
   }
 }
 

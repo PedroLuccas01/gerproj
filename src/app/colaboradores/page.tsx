@@ -188,9 +188,9 @@ export default function ColaboradoresPage() {
   const accountByEmail = new Map(accounts.map((account) => [account.email.toLowerCase(), account]));
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page-shell">
       <div>
-        <h1 className="text-2xl font-semibold text-navy">Colaboradores</h1>
+        <h1 className="text-xl font-semibold text-navy sm:text-2xl">Colaboradores</h1>
         <p className="text-sm text-muted">
           Aprove novos cadastros, defina o cargo e mantenha a equipe.
         </p>
@@ -271,8 +271,8 @@ export default function ColaboradoresPage() {
         )}
       </section>
 
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface scrollbar-minimal">
+        <table className="w-full min-w-[900px] text-left text-sm">
           <thead className="bg-surface-2 text-xs font-semibold uppercase tracking-wide text-muted">
             <tr>
               <th className="px-4 py-3">Nome</th>

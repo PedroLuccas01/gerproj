@@ -53,20 +53,20 @@ export default function ClientesPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+    <div className="page-shell">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-navy">Clientes</h1>
+          <h1 className="text-xl font-semibold text-navy sm:text-2xl">Clientes</h1>
           <p className="text-sm text-muted">Cadastro de cliente.</p>
         </div>
-        <Button onClick={startCreate}>
+        <Button onClick={startCreate} className="w-full sm:w-auto">
           <Plus className="h-4 w-4" />
           Novo cliente
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface scrollbar-minimal">
+        <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="bg-surface-2 text-xs font-semibold uppercase tracking-wide text-muted">
             <tr>
               <th className="px-4 py-3">Empresa</th>

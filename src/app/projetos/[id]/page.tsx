@@ -44,7 +44,7 @@ export default function ProjetoDetalhePage() {
   const progress = scheduleProgress(tasks);
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page-shell">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <Link href="/projetos" className="text-xs font-medium text-blue-600 dark:text-blue-400">

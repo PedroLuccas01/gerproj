@@ -107,17 +107,17 @@ export function CashPageClient() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page-shell">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-navy">Controle de caixa</h1>
+          <h1 className="text-xl font-semibold text-navy sm:text-2xl">Controle de caixa</h1>
           <p className="mt-1 text-sm text-muted">
             Lançamentos, resumo mensal e importação da planilha Excel.
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-line-subtle pb-1">
+      <div className="-mx-1 flex gap-2 overflow-x-auto border-b border-line-subtle px-1 pb-1 scrollbar-minimal">
         {TABS.map((item) => (
           <button
             key={item.id}

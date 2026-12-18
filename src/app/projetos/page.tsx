@@ -59,13 +59,13 @@ export default function ProjetosPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page-shell">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-navy">Projetos</h1>
+          <h1 className="text-xl font-semibold text-navy sm:text-2xl">Projetos</h1>
         </div>
         {isManagement ? (
-          <Button onClick={() => setOpen(true)}>
+          <Button onClick={() => setOpen(true)} className="w-full sm:w-auto">
             <Plus className="h-4 w-4" />
             Novo Projeto
           </Button>

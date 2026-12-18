@@ -22,8 +22,10 @@ import {
 } from "@/lib/dates";
 import { isParentComplete, progressWithChildren, rawProgressWithChildren } from "@/lib/task-complete";
 import { normalizeTaskSchedule } from "@/lib/task-schedule";
+import { useAuth } from "@/lib/auth";
 import { useStore } from "@/lib/store";
 import { useFeedback } from "@/lib/feedback";
+import { ScheduleMobileList, canUpdateTaskProgress } from "./ScheduleMobileList";
 import { snapshotTaskTree, type TaskTreeNode } from "@/lib/task-clipboard";
 import type { Project, Task, TaskPhase } from "@/lib/types";
 import { ProgressSelect } from "./ui";
@@ -51,6 +53,7 @@ export function ProjectGantt({
   requestCounts?: Record<string, number>;
   onOpenTaskRequests?: (task: Task) => void;
 }) {
+  const { user } = useAuth();
   const { state, addTask, pasteTasks, updateTask, setTaskProgress, deleteTask } = useStore();
   const { confirm, notify } = useFeedback();
   const [depFor, setDepFor] = useState<string | null>(null);
@@ -202,8 +205,21 @@ export function ProjectGantt({
   const todayLeft = positionPct(range.start, range.totalDays, todayIso());
   const timelineWidth = useMemo(() => timelineWidthForRange(range.totalDays), [range.totalDays]);
 
+  const collaboratorId = user?.collaboratorId ?? null;
+
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <>
+    <ScheduleMobileList
+      tasks={tasks}
+      people={people}
+      readOnly={readOnly}
+      collaboratorId={collaboratorId}
+      requestCounts={requestCounts}
+      onOpenTaskRequests={onOpenTaskRequests}
+      onProgress={(taskId, progress) => void setTaskProgress(taskId, progress)}
+      onCreate={readOnly ? undefined : (phase) => void createTask({ phase, focusName: true })}
+    />
+    <div className="hidden overflow-hidden rounded-xl border border-line bg-surface lg:block">
       <div className="overflow-x-auto overscroll-x-contain">
         <div style={{ minWidth: TABLE_W + timelineWidth }}>
           <div className="flex border-b border-line bg-surface-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -292,6 +308,7 @@ export function ProjectGantt({
                         depFor={depFor}
                         setDepFor={setDepFor}
                         readOnly={readOnly}
+                        collaboratorId={collaboratorId}
                         shouldFocusName={focusTaskId === root.id}
                         onNameFocused={() =>
                           setFocusTaskId((current) => (current === root.id ? null : current))
@@ -333,6 +350,7 @@ export function ProjectGantt({
                               depFor={depFor}
                               setDepFor={setDepFor}
                               readOnly={readOnly}
+                              collaboratorId={collaboratorId}
                               shouldFocusName={focusTaskId === child.id}
                               onNameFocused={() =>
                                 setFocusTaskId((current) => (current === child.id ? null : current))
@@ -372,6 +390,7 @@ export function ProjectGantt({
         </div>
       </div>
     </div>
+    </>
   );
 }
 
@@ -423,6 +442,7 @@ function TaskRowView({
   shouldFocusName = false,
   onNameFocused,
   readOnly = false,
+  collaboratorId = null,
   requestCount = 0,
   onOpenRequests,
 }: {
@@ -447,6 +467,7 @@ function TaskRowView({
   shouldFocusName?: boolean;
   onNameFocused?: () => void;
   readOnly?: boolean;
+  collaboratorId?: string | null;
   requestCount?: number;
   onOpenRequests?: () => void;
 }) {
@@ -519,7 +540,11 @@ function TaskRowView({
                 {exactParentProgress}%
               </span>
             ) : (
-              <ProgressSelect value={displayProgress} onChange={onProgress} disabled={readOnly} />
+              <ProgressSelect
+                value={displayProgress}
+                onChange={onProgress}
+                disabled={!canUpdateTaskProgress(task, hasChildren, readOnly, collaboratorId)}
+              />
             )}
           </div>
           {readOnly ? (

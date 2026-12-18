@@ -6,10 +6,13 @@ import {
 } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import type { CommentAttachmentInput } from "@/lib/comment-attachments";
+import { MAX_COMMENT_ATTACHMENTS } from "@/lib/comment-attachments";
 import {
-  attachmentDataFromInput,
+  attachmentRowsFromInputs,
   clearAttachmentData,
   deleteCommentAttachment,
+  deleteCommentAttachments,
+  normalizeAttachmentInputs,
 } from "@/lib/comment-blob";
 import { notifyNewMentions } from "@/lib/history-notifications";
 import {
@@ -25,7 +28,14 @@ import { requireAccess } from "@/lib/session";
 
 type Params = { params: Promise<{ id: string; entryId: string }> };
 
-const HISTORY_INCLUDE = { mentions: true } as const;
+const HISTORY_INCLUDE = {
+  mentions: true,
+  attachments: { orderBy: { sortOrder: "asc" as const } },
+} as const;
+
+function isLegacyAttachmentId(id: string, entryId: string) {
+  return id === `legacy-${entryId}`;
+}
 
 export async function PATCH(request: Request, { params }: Params) {
   try {
@@ -43,18 +53,34 @@ export async function PATCH(request: Request, { params }: Params) {
     const body = (await request.json()) as {
       content?: string;
       attachment?: CommentAttachmentInput | null;
+      attachments?: CommentAttachmentInput[] | null;
+      removedAttachmentIds?: string[];
       removeAttachment?: boolean;
     };
     const content = body.content?.trim() ?? "";
-    const nextAttachment = body.removeAttachment
-      ? null
-      : body.attachment
-        ? attachmentDataFromInput(body.attachment)
-        : undefined;
-    const hasAttachment = body.removeAttachment && !body.attachment
-      ? false
-      : Boolean(nextAttachment ?? existing.attachmentUrl);
-    if (!content && !hasAttachment) return jsonError("Informe o comentário ou anexe um arquivo.");
+    const newAttachmentInputs = normalizeAttachmentInputs(body.attachments, body.attachment);
+    const removedIds = new Set(body.removedAttachmentIds ?? []);
+    const removeLegacy =
+      body.removeAttachment ||
+      [...removedIds].some((id) => isLegacyAttachmentId(id, entryId));
+
+    const keptAttachments = existing.attachments.filter(
+      (attachment) => !removedIds.has(attachment.id),
+    );
+    const legacyStillPresent =
+      Boolean(existing.attachmentUrl) &&
+      !removeLegacy &&
+      !existing.attachments.length &&
+      !removedIds.has(`legacy-${entryId}`);
+    const totalAttachments =
+      keptAttachments.length + (legacyStillPresent ? 1 : 0) + newAttachmentInputs.length;
+
+    if (totalAttachments > MAX_COMMENT_ATTACHMENTS) {
+      return jsonError(`Cada comentário aceita no máximo ${MAX_COMMENT_ATTACHMENTS} anexos.`);
+    }
+    if (!content && totalAttachments === 0) {
+      return jsonError("Informe o comentário ou anexe um arquivo.");
+    }
 
     const project = await loadProjectForAccess(projectId);
     const collaborators = filterPublicCollaborators(
@@ -71,22 +97,49 @@ export async function PATCH(request: Request, { params }: Params) {
       parseMentionIds(content || existing.content, members),
     );
 
-    if (nextAttachment !== undefined && existing.attachmentPathname) {
-      const keepPath =
-        nextAttachment?.attachmentPathname === existing.attachmentPathname ? existing.attachmentPathname : null;
-      if (!keepPath) await deleteCommentAttachment(existing.attachmentPathname);
+    const removedRows = existing.attachments.filter((attachment) => removedIds.has(attachment.id));
+    await deleteCommentAttachments(removedRows.map((attachment) => attachment.pathname));
+    if (removeLegacy && existing.attachmentPathname && !existing.attachments.length) {
+      await deleteCommentAttachment(existing.attachmentPathname);
     }
 
     await prisma.projectHistoryMention.deleteMany({ where: { entryId } });
+
+    if (removedRows.length) {
+      await prisma.projectHistoryAttachment.deleteMany({
+        where: { id: { in: removedRows.map((attachment) => attachment.id) } },
+      });
+    }
+
+    const shouldMigrateLegacy = legacyStillPresent && newAttachmentInputs.length > 0;
+    if (shouldMigrateLegacy) {
+      await prisma.projectHistoryAttachment.create({
+        data: {
+          entryId,
+          url: existing.attachmentUrl!,
+          pathname: existing.attachmentPathname ?? "",
+          name: existing.attachmentName ?? "Anexo",
+          mime: existing.attachmentMime ?? "application/octet-stream",
+          size: existing.attachmentSize ?? 0,
+          sortOrder: 0,
+        },
+      });
+    }
+
+    const nextSortOrder = shouldMigrateLegacy
+      ? 1
+      : keptAttachments.length
+        ? Math.max(...keptAttachments.map((attachment) => attachment.sortOrder)) + 1
+        : 0;
+
     const updated = await prisma.projectHistoryEntry.update({
       where: { id: entryId },
       data: {
         content: content || existing.content,
-        ...(nextAttachment === null
-          ? clearAttachmentData()
-          : nextAttachment
-            ? nextAttachment
-            : {}),
+        ...(removeLegacy || shouldMigrateLegacy ? clearAttachmentData() : {}),
+        attachments: newAttachmentInputs.length
+          ? { create: attachmentRowsFromInputs(newAttachmentInputs, nextSortOrder) }
+          : undefined,
         mentions: mentionIds.length
           ? { create: mentionIds.map((collaboratorId) => ({ collaboratorId })) }
           : undefined,
@@ -117,10 +170,14 @@ export async function DELETE(_request: Request, { params }: Params) {
 
     const existing = await prisma.projectHistoryEntry.findFirst({
       where: { id: entryId, projectId },
+      include: { attachments: true },
     });
     if (!existing) return jsonError("Registro não encontrado.", 404);
 
-    await deleteCommentAttachment(existing.attachmentPathname);
+    await deleteCommentAttachments([
+      ...existing.attachments.map((attachment) => attachment.pathname),
+      existing.attachmentPathname,
+    ]);
     await prisma.projectHistoryEntry.delete({ where: { id: entryId } });
     return NextResponse.json({ ok: true });
   } catch (error) {

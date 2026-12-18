@@ -27,7 +27,7 @@ export function ProjectSubnav({
   ];
 
   return (
-    <nav className="flex flex-wrap gap-2 border-b border-line-subtle pb-3">
+    <nav className="-mx-1 flex gap-2 overflow-x-auto border-b border-line-subtle px-1 pb-3 scrollbar-minimal">
       {tabs.map((tab) => {
         const active = tab.match(pathname);
         return (
@@ -35,7 +35,7 @@ export function ProjectSubnav({
             key={tab.href}
             href={tab.href}
             className={cn(
-              "rounded-lg px-3 py-1.5 text-sm font-medium transition",
+              "shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition",
               active
                 ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
                 : "text-muted hover:bg-hover hover:text-ink",

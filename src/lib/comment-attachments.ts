@@ -1,4 +1,5 @@
 export const COMMENT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const MAX_COMMENT_ATTACHMENTS = 5;
 
 export const COMMENT_ATTACHMENT_ACCEPT =
   ".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,application/pdf,image/png,image/jpeg,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -56,8 +57,12 @@ export function attachmentExtension(mimeType: string) {
   return EXT_BY_MIME[mimeType.toLowerCase()] ?? "";
 }
 
-export function isImageAttachment(mimeType: string | null | undefined) {
-  return Boolean(mimeType?.startsWith("image/"));
+export function isImageAttachment(
+  mimeType: string | null | undefined,
+  name?: string | null,
+) {
+  if (mimeType?.startsWith("image/")) return true;
+  return Boolean(name && /\.(png|jpe?g|gif|webp|bmp)$/i.test(name));
 }
 
 export function isPdfAttachment(mimeType: string | null | undefined) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, MoreHorizontal, Search } from "lucide-react";
+import { AlertCircle, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, MoreHorizontal, Play, Search, Square } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
@@ -11,7 +11,8 @@ import { plural } from "@/lib/format";
 import { scheduleProgress } from "@/lib/schedule-progress";
 import { useStore } from "@/lib/store";
 import type { Project, ProjectStatus, Task } from "@/lib/types";
-import { cn, StatusBadge } from "./ui";
+import { useFeedback } from "@/lib/feedback";
+import { cn, Button, StatusBadge } from "./ui";
 
 const PERCENT_TICKS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
 const HIDDEN_KEY = "pdef-hidden-projects";
@@ -66,7 +67,9 @@ function inWindow(project: Project, days: number, today: string) {
 export function DeliveryDashboard() {
   const { state } = useStore();
   const { user } = useAuth();
+  const { notify } = useFeedback();
   const [query, setQuery] = useState("");
+  const [openShift, setOpenShift] = useState<{ id: string; projectId: string; projectName: string; startedAt: string } | null>(null);
   const [status, setStatus] = useState<ProjectStatus | "all">("all");
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
   const [showHidden, setShowHidden] = useState(false);
@@ -76,6 +79,63 @@ export function DeliveryDashboard() {
     if (!user?.id) return;
     setHiddenIds(readHiddenIds(user.id));
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.collaboratorId) return;
+    let cancelled = false;
+    fetch("/api/work-shifts?scope=mine")
+      .then(async (response) => {
+        const data = (await response.json()) as { open?: { id: string; projectId: string; projectName: string; startedAt: string } | null };
+        if (!cancelled && response.ok) setOpenShift(data.open ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.collaboratorId]);
+
+  async function startShift(projectId: string) {
+    try {
+      const response = await fetch("/api/work-shifts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId }),
+      });
+      const data = (await response.json()) as { id?: string; projectId?: string; projectName?: string; startedAt?: string; error?: string };
+      if (!response.ok || !data.id || !data.projectId || !data.startedAt) {
+        throw new Error(data.error || "Não foi possível iniciar.");
+      }
+      setOpenShift({
+        id: data.id,
+        projectId: data.projectId,
+        projectName: data.projectName ?? "",
+        startedAt: data.startedAt,
+      });
+      notify({ type: "success", title: "Jornada iniciada" });
+    } catch (error) {
+      notify({
+        type: "error",
+        title: "Não foi possível iniciar",
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  }
+
+  async function finishShift(shiftId: string) {
+    try {
+      const response = await fetch(`/api/work-shifts/${shiftId}`, { method: "PATCH" });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Não foi possível finalizar.");
+      setOpenShift(null);
+      notify({ type: "success", title: "Jornada finalizada" });
+    } catch (error) {
+      notify({
+        type: "error",
+        title: "Não foi possível finalizar",
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  }
 
   function persistHidden(next: Set<string>) {
     setHiddenIds(next);
@@ -183,7 +243,7 @@ export function DeliveryDashboard() {
   }, [filtered, state.tasks]);
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="page-shell">
       <div>
         <h1 className="text-2xl font-semibold text-navy">Linha do tempo de entregas</h1>
         <p className="mt-1 text-sm text-muted">
@@ -191,7 +251,7 @@ export function DeliveryDashboard() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {cards.map((card) => {
           const Icon = card.icon;
           return (
@@ -284,8 +344,8 @@ export function DeliveryDashboard() {
           ) : null}
         </div>
 
-        <div className="min-w-0 overflow-x-hidden">
-          <div className="flex border-t border-b border-line bg-hover">
+        <div className="min-w-0">
+          <div className="hidden border-t border-b border-line bg-hover lg:flex">
             <div className="flex w-[320px] shrink-0 items-center gap-3.5 border-r border-line px-5 py-2 text-xs font-medium text-muted">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center">#</span>
               Projeto
@@ -310,7 +370,7 @@ export function DeliveryDashboard() {
               </div>
             </div>
           </div>
-          <div className="scrollbar-minimal max-h-[460px] overflow-x-hidden overflow-y-auto overscroll-contain">
+          <div className="scrollbar-minimal max-h-[460px] overflow-y-auto overscroll-contain lg:overflow-x-hidden">
             {filtered.map((project, index) => (
               <TimelineRow
                 key={project.id}
@@ -322,6 +382,9 @@ export function DeliveryDashboard() {
                 hidden={hiddenIds.has(project.id)}
                 onHide={() => hideProject(project.id)}
                 onUnhide={() => unhideProject(project.id)}
+                openShift={openShift}
+                onStart={() => void startShift(project.id)}
+                onFinish={() => openShift && void finishShift(openShift.id)}
               />
             ))}
           </div>
@@ -340,6 +403,9 @@ function TimelineRow({
   hidden,
   onHide,
   onUnhide,
+  openShift,
+  onStart,
+  onFinish,
 }: {
   index: number;
   project: Project;
@@ -349,6 +415,9 @@ function TimelineRow({
   hidden: boolean;
   onHide: () => void;
   onUnhide: () => void;
+  openShift: { id: string; projectId: string } | null;
+  onStart: () => void;
+  onFinish: () => void;
 }) {
   const { user } = useAuth();
   const isManagement = Boolean(user?.isManagement);
@@ -384,14 +453,14 @@ function TimelineRow({
   return (
     <div
       className={cn(
-        "flex min-w-0 border-t border-line-subtle",
+        "flex min-w-0 flex-col border-t border-line-subtle lg:flex-row",
         hidden && "opacity-55",
         isLate ? "row-alert hover:bg-red-500/15" : "hover:bg-hover",
         !isLate && index % 2 === 1 && "bg-surface-2",
       )}
       title={lateHint ?? undefined}
     >
-      <div className="relative flex w-[320px] shrink-0 items-center gap-3.5 border-r border-line-subtle px-5 py-3 pr-10">
+      <div className="relative flex w-full shrink-0 items-center gap-3.5 border-b border-line-subtle px-4 py-3 pr-10 lg:w-[320px] lg:border-b-0 lg:border-r lg:px-5">
         <span
           className={cn(
             "grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[11px] font-semibold leading-none tabular-nums",
@@ -420,6 +489,26 @@ function TimelineRow({
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StatusBadge label={STATUS_LABEL[project.status]} className={STATUS_BADGE[project.status]} />
+            {allocated ? (
+              openShift?.projectId === project.id ? (
+                <Button type="button" className="h-8 min-h-8 px-2 py-1 text-xs" onClick={onFinish}>
+                  <Square className="h-3.5 w-3.5" />
+                  Finalizar
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-8 min-h-8 px-2 py-1 text-xs"
+                  disabled={Boolean(openShift)}
+                  title={openShift ? "Finalize a jornada em andamento antes de iniciar outra." : undefined}
+                  onClick={onStart}
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Iniciar
+                </Button>
+              )
+            ) : null}
             {isLate ? (
               <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-inset ring-red-100 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-900">
                 {plural(overdue.length, "atrasada", "atrasadas")}
@@ -429,7 +518,7 @@ function TimelineRow({
         </div>
         <RowMenu hidden={hidden} onHide={onHide} onUnhide={onUnhide} />
       </div>
-      <div className="h-[76px] min-w-0 flex-1 overflow-hidden px-3">
+      <div className="h-[72px] min-w-0 flex-1 overflow-hidden px-4 py-2 lg:h-[76px] lg:px-3 lg:py-0">
         <div className="relative h-full">
           {PERCENT_TICKS.map((n) => (
             <div
@@ -504,7 +593,7 @@ function RowMenu({
           setPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
           setOpen((prev) => !prev);
         }}
-        className="rounded-md p-1 text-faint hover:bg-hover hover:text-ink"
+        className="rounded-md p-2 text-faint hover:bg-hover hover:text-ink"
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>

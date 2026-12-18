@@ -81,6 +81,16 @@ export interface Task {
   collapsed: boolean;
 }
 
+export interface CommentAttachment {
+  id: string;
+  url: string;
+  pathname: string;
+  name: string;
+  mime: string;
+  size: number;
+  sortOrder: number;
+}
+
 export interface ProjectHistoryEntry {
   id: string;
   projectId: string;
@@ -92,6 +102,7 @@ export interface ProjectHistoryEntry {
   createdAt: string;
   updatedAt: string;
   mentionIds: string[];
+  attachments: CommentAttachment[];
   attachmentUrl: string | null;
   attachmentPathname: string | null;
   attachmentName: string | null;

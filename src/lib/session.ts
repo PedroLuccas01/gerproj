@@ -11,17 +11,25 @@ function secret() {
   return new TextEncoder().encode(value);
 }
 
-export async function createSessionToken(user: SessionUser) {
+const WEB_SESSION_TTL = "12h";
+/** App mobile fica logado por mais tempo (token guardado no SecureStore). */
+export const MOBILE_SESSION_TTL = "30d";
+
+export function isMobileClient(request: Request) {
+  return request.headers.get("x-client")?.toLowerCase() === "mobile";
+}
+
+export async function createSessionToken(user: SessionUser, ttl: string = WEB_SESSION_TTL) {
   return new SignJWT({ email: user.email, name: user.name })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
-    .setExpirationTime("12h")
+    .setExpirationTime(ttl)
     .sign(secret());
 }
 
-export async function createSession(user: SessionUser) {
-  const token = await createSessionToken(user);
+export async function createSession(user: SessionUser, ttl: string = WEB_SESSION_TTL) {
+  const token = await createSessionToken(user, ttl);
 
   const jar = await cookies();
   jar.set(COOKIE, token, {
@@ -53,10 +61,7 @@ async function readBearerToken() {
   return token || null;
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
-  const jar = await cookies();
-  const token = jar.get(COOKIE)?.value ?? (await readBearerToken());
-  if (!token) return null;
+async function verifySessionToken(token: string): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     if (!payload.sub || typeof payload.email !== "string" || typeof payload.name !== "string") {
@@ -66,6 +71,20 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const jar = await cookies();
+  const bearer = await readBearerToken();
+  const cookie = jar.get(COOKIE)?.value ?? null;
+
+  // O app envia Bearer: ele vence um cookie antigo/vencido (evita "Nao autenticado" indevido).
+  const candidates = [bearer, cookie].filter((value): value is string => Boolean(value));
+  for (const token of candidates) {
+    const user = await verifySessionToken(token);
+    if (user) return user;
+  }
+  return null;
 }
 
 export async function requireUser() {

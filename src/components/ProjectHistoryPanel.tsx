@@ -1,12 +1,20 @@
 "use client";
 
-import { Pencil, Paperclip, Plus, Search, Trash2, UserRound, X } from "lucide-react";
+import { Camera, Pencil, Paperclip, Plus, Search, Trash2, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AttachmentBadge, AttachmentViewerModal, CommentAttachmentPreview } from "@/components/CommentAttachmentPreview";
+import { CameraCaptureModal } from "@/components/CameraCaptureModal";
+import {
+  AttachmentBadge,
+  AttachmentThumbnails,
+  AttachmentViewerModal,
+  CommentAttachmentPreview,
+} from "@/components/CommentAttachmentPreview";
 import { Button, TextArea, TextInput, cn } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
   COMMENT_ATTACHMENT_ACCEPT,
+  MAX_COMMENT_ATTACHMENTS,
+  validateCommentAttachment,
   type CommentAttachmentInput,
 } from "@/lib/comment-attachments";
 import { useFeedback } from "@/lib/feedback";
@@ -140,46 +148,102 @@ function MentionComposer({
 }
 
 function AttachmentPicker({
-  file,
+  files,
   onChange,
+  maxFiles = MAX_COMMENT_ATTACHMENTS,
+  onInvalidFile,
 }: {
-  file: File | null;
-  onChange: (file: File | null) => void;
+  files: File[];
+  onChange: (files: File[]) => void;
+  maxFiles?: number;
+  onInvalidFile?: (message: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  function addFile(file: File) {
+    if (files.length >= maxFiles) {
+      onInvalidFile?.(`Cada comentário aceita no máximo ${maxFiles} anexos.`);
+      return;
+    }
+    const validationError = validateCommentAttachment(file);
+    if (validationError) {
+      onInvalidFile?.(validationError);
+      return;
+    }
+    onChange([...files, file]);
+  }
+
+  function addFiles(nextFiles: FileList | null) {
+    if (!nextFiles?.length) return;
+    const merged = [...files];
+    for (const file of nextFiles) {
+      if (merged.length >= maxFiles) {
+        onInvalidFile?.(`Cada comentário aceita no máximo ${maxFiles} anexos.`);
+        break;
+      }
+      const validationError = validateCommentAttachment(file);
+      if (validationError) {
+        onInvalidFile?.(validationError);
+        continue;
+      }
+      merged.push(file);
+    }
+    onChange(merged);
+    if (inputRef.current) inputRef.current.value = "";
+  }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      <input
-        ref={inputRef}
-        type="file"
-        accept={COMMENT_ATTACHMENT_ACCEPT}
-        className="hidden"
-        onChange={(event) => onChange(event.target.files?.[0] ?? null)}
-      />
-      <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>
-        <Paperclip className="h-4 w-4" />
-        Anexar arquivo
-      </Button>
-      {file ? (
-        <span className="inline-flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1 text-xs text-muted">
-          <Paperclip className="h-3.5 w-3.5" />
-          {file.name}
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={COMMENT_ATTACHMENT_ACCEPT}
+          className="hidden"
+          onChange={(event) => addFiles(event.target.files)}
+        />
+        {files.length < maxFiles ? (
+          <>
+            <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()}>
+              <Paperclip className="h-4 w-4" />
+              Anexar arquivo
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setCameraOpen(true)}>
+              <Camera className="h-4 w-4" />
+              Capturar imagem
+            </Button>
+          </>
+        ) : null}
+        <span className="text-xs text-faint">
+          PDF, imagem, Word ou Excel · até {maxFiles} arquivos · 10 MB cada
+        </span>
+      </div>
+      {files.map((file, index) => (
+        <div
+          key={`${file.name}-${index}`}
+          className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm"
+        >
+          <span className="inline-flex min-w-0 items-center gap-2 truncate text-muted">
+            <Paperclip className="h-4 w-4 shrink-0" />
+            {file.name}
+          </span>
           <button
             type="button"
-            onClick={() => {
-              onChange(null);
-              if (inputRef.current) inputRef.current.value = "";
-            }}
-            className="rounded p-0.5 hover:bg-hover"
+            onClick={() => onChange(files.filter((_, itemIndex) => itemIndex !== index))}
+            className="rounded p-1 text-muted hover:text-red-600"
             title="Remover anexo"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
-        </span>
-      ) : (
-        <span className="text-xs text-faint">PDF, imagem, Word ou Excel · até 10 MB</span>
-      )}
+        </div>
+      ))}
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={addFile}
+      />
     </div>
   );
 }
@@ -194,6 +258,14 @@ async function uploadCommentAttachment(projectId: string, file: File): Promise<C
   const data = (await response.json()) as CommentAttachmentInput & { error?: string };
   if (!response.ok) throw new Error(data.error || "Não foi possível enviar o arquivo.");
   return data;
+}
+
+async function uploadCommentAttachments(projectId: string, files: File[]) {
+  const attachments: CommentAttachmentInput[] = [];
+  for (const file of files) {
+    attachments.push(await uploadCommentAttachment(projectId, file));
+  }
+  return attachments;
 }
 
 export function ProjectHistoryPanel({
@@ -223,13 +295,14 @@ export function ProjectHistoryPanel({
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
-  const [draftFile, setDraftFile] = useState<File | null>(null);
+  const [draftFiles, setDraftFiles] = useState<File[]>([]);
   const [showComposer, setShowComposer] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
-  const [editFile, setEditFile] = useState<File | null>(null);
-  const [removeEditAttachment, setRemoveEditAttachment] = useState(false);
+  const [editFiles, setEditFiles] = useState<File[]>([]);
+  const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedAttachmentId, setSelectedAttachmentId] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -244,9 +317,10 @@ export function ProjectHistoryPanel({
     [items, selectedId],
   );
 
-  function openAttachmentViewer(entry: ProjectHistoryEntry) {
-    if (!entry.attachmentUrl) return;
+  function openAttachmentViewer(entry: ProjectHistoryEntry, attachmentId?: string) {
+    if (!entry.attachments.length) return;
     setSelectedId(entry.id);
+    setSelectedAttachmentId(attachmentId ?? entry.attachments[0]?.id ?? null);
     setViewerOpen(true);
   }
 
@@ -330,23 +404,36 @@ export function ProjectHistoryPanel({
       setSelectedId(null);
       return;
     }
-    if (selectedId && items.some((item) => item.id === selectedId)) return;
-    const firstWithAttachment = items.find((item) => item.attachmentUrl);
+    if (selectedId && items.some((item) => item.id === selectedId)) {
+      const selected = items.find((item) => item.id === selectedId);
+      if (
+        selected?.attachments.length &&
+        (!selectedAttachmentId ||
+          !selected.attachments.some((attachment) => attachment.id === selectedAttachmentId))
+      ) {
+        setSelectedAttachmentId(selected.attachments[0]?.id ?? null);
+      }
+      return;
+    }
+    const firstWithAttachment = items.find((item) => item.attachments.length);
     setSelectedId(firstWithAttachment?.id ?? items[0]?.id ?? null);
-  }, [items, selectedId]);
+    setSelectedAttachmentId(firstWithAttachment?.attachments[0]?.id ?? null);
+  }, [items, selectedId, selectedAttachmentId]);
 
   async function createEntry() {
     const content = draft.trim();
-    if (!content && !draftFile) return;
+    if (!content && !draftFiles.length) return;
     setSaving(true);
     try {
-      const attachment = draftFile ? await uploadCommentAttachment(project.id, draftFile) : null;
+      const attachments = draftFiles.length
+        ? await uploadCommentAttachments(project.id, draftFiles)
+        : [];
       const response = await fetch(`/api/projects/${project.id}/history`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           content,
-          attachment,
+          attachments,
           taskId: isProjectScope ? null : taskId,
         }),
       });
@@ -361,8 +448,9 @@ export function ProjectHistoryPanel({
       }
       setItems((prev) => [data, ...(prev ?? [])]);
       setSelectedId(data.id);
+      setSelectedAttachmentId(data.attachments[0]?.id ?? null);
       setDraft("");
-      setDraftFile(null);
+      setDraftFiles([]);
       setShowComposer(false);
       onEntriesChange?.();
       notify({ type: "success", title: labels.added });
@@ -379,18 +467,22 @@ export function ProjectHistoryPanel({
 
   async function saveEdit(entry: ProjectHistoryEntry) {
     const content = editDraft.trim();
-    const hasExistingAttachment = Boolean(entry.attachmentUrl) && !removeEditAttachment;
-    if (!content && !editFile && !hasExistingAttachment) return;
+    const keptAttachments = entry.attachments.filter(
+      (attachment) => !removedAttachmentIds.includes(attachment.id),
+    );
+    if (!content && !editFiles.length && !keptAttachments.length) return;
     setSaving(true);
     try {
-      const attachment = editFile ? await uploadCommentAttachment(project.id, editFile) : undefined;
+      const attachments = editFiles.length
+        ? await uploadCommentAttachments(project.id, editFiles)
+        : [];
       const response = await fetch(`/api/projects/${project.id}/history/${entry.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           content,
-          attachment,
-          removeAttachment: removeEditAttachment && !editFile,
+          attachments,
+          removedAttachmentIds,
         }),
       });
       const data = (await response.json()) as ProjectHistoryEntry & { error?: string };
@@ -404,10 +496,11 @@ export function ProjectHistoryPanel({
       }
       setItems((prev) => (prev ?? []).map((item) => (item.id === entry.id ? data : item)));
       setSelectedId(data.id);
+      setSelectedAttachmentId(data.attachments[0]?.id ?? null);
       setEditingId(null);
       setEditDraft("");
-      setEditFile(null);
-      setRemoveEditAttachment(false);
+      setEditFiles([]);
+      setRemovedAttachmentIds([]);
       onEntriesChange?.();
       notify({ type: "success", title: labels.updated });
     } catch (err) {
@@ -497,20 +590,26 @@ export function ProjectHistoryPanel({
             placeholder={labels.composer}
             autoFocus
           />
-          <AttachmentPicker file={draftFile} onChange={setDraftFile} />
+          <AttachmentPicker
+            files={draftFiles}
+            onChange={setDraftFiles}
+            onInvalidFile={(description) =>
+              notify({ type: "error", title: "Anexo inválido", description })
+            }
+          />
           <div className="mt-3 flex justify-end gap-2">
             <Button
               variant="ghost"
               onClick={() => {
                 setShowComposer(false);
                 setDraft("");
-                setDraftFile(null);
+                setDraftFiles([]);
               }}
             >
               Cancelar
             </Button>
             <Button
-              disabled={saving || (!draft.trim() && !draftFile)}
+              disabled={saving || (!draft.trim() && !draftFiles.length)}
               onClick={() => void createEntry()}
             >
               {labels.save}
@@ -521,13 +620,11 @@ export function ProjectHistoryPanel({
 
       <div
         className={cn(
-          "grid gap-4",
-          embedded
-            ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(280px,380px)]"
-            : "xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]",
+          "grid gap-5",
+          "grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,520px)]",
         )}
       >
-        <div>
+        <div className="min-w-0">
           {items === null ? (
             <p className="text-sm text-muted">{labels.loading}</p>
           ) : error ? (
@@ -591,8 +688,8 @@ export function ProjectHistoryPanel({
                                           event.stopPropagation();
                                           setEditingId(entry.id);
                                           setEditDraft(entry.content);
-                                          setEditFile(null);
-                                          setRemoveEditAttachment(false);
+                                          setEditFiles([]);
+                                          setRemovedAttachmentIds([]);
                                           setShowComposer(false);
                                         }}
                                         onKeyDown={(event) => {
@@ -635,30 +732,47 @@ export function ProjectHistoryPanel({
                                       members={members}
                                       rows={4}
                                     />
-                                    {entry.attachmentUrl && !removeEditAttachment && !editFile ? (
-                                      <div className="flex items-center gap-2">
-                                        <AttachmentBadge
-                                          name={entry.attachmentName ?? "Anexo"}
-                                          onOpen={() => openAttachmentViewer(entry)}
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() => setRemoveEditAttachment(true)}
-                                          className="text-xs text-red-600 dark:text-red-400"
-                                        >
-                                          Remover anexo
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                    <AttachmentPicker file={editFile} onChange={setEditFile} />
+                                    {entry.attachments
+                                      .filter((attachment) => !removedAttachmentIds.includes(attachment.id))
+                                      .map((attachment) => (
+                                        <div key={attachment.id} className="flex items-center gap-2">
+                                          <AttachmentBadge
+                                            name={attachment.name}
+                                            onOpen={() => openAttachmentViewer(entry, attachment.id)}
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setRemovedAttachmentIds((prev) => [...prev, attachment.id])
+                                            }
+                                            className="text-xs text-red-600 dark:text-red-400"
+                                          >
+                                            Remover
+                                          </button>
+                                        </div>
+                                      ))}
+                                    <AttachmentPicker
+                                      files={editFiles}
+                                      onChange={setEditFiles}
+                                      maxFiles={Math.max(
+                                        0,
+                                        MAX_COMMENT_ATTACHMENTS -
+                                          entry.attachments.filter(
+                                            (attachment) => !removedAttachmentIds.includes(attachment.id),
+                                          ).length,
+                                      )}
+                                      onInvalidFile={(description) =>
+                                        notify({ type: "error", title: "Anexo inválido", description })
+                                      }
+                                    />
                                     <div className="flex justify-end gap-2">
                                       <Button
                                         variant="ghost"
                                         onClick={() => {
                                           setEditingId(null);
                                           setEditDraft("");
-                                          setEditFile(null);
-                                          setRemoveEditAttachment(false);
+                                          setEditFiles([]);
+                                          setRemovedAttachmentIds([]);
                                         }}
                                       >
                                         Cancelar
@@ -667,8 +781,10 @@ export function ProjectHistoryPanel({
                                         disabled={
                                           saving ||
                                           (!editDraft.trim() &&
-                                            !editFile &&
-                                            !(entry.attachmentUrl && !removeEditAttachment))
+                                            !editFiles.length &&
+                                            !entry.attachments.some(
+                                              (attachment) => !removedAttachmentIds.includes(attachment.id),
+                                            ))
                                         }
                                         onClick={() => void saveEdit(entry)}
                                       >
@@ -679,17 +795,34 @@ export function ProjectHistoryPanel({
                                 ) : (
                                   <>
                                     {entry.content ? (
-                                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-ink">
+                                      <p className="mt-2 whitespace-pre-wrap text-[15px] leading-7 text-ink">
                                         <HistoryContent content={entry.content} members={members} />
                                       </p>
                                     ) : null}
-                                    {entry.attachmentName ? (
-                                      <div className="mt-2">
-                                        <AttachmentBadge
-                                          name={entry.attachmentName}
-                                          onOpen={() => openAttachmentViewer(entry)}
+                                    {entry.attachments.length ? (
+                                      <>
+                                        <div className="mt-2 flex flex-wrap gap-1.5">
+                                          {entry.attachments.map((attachment) => (
+                                            <AttachmentBadge
+                                              key={attachment.id}
+                                              name={attachment.name}
+                                              onOpen={() => {
+                                                setSelectedId(entry.id);
+                                                setSelectedAttachmentId(attachment.id);
+                                                openAttachmentViewer(entry, attachment.id);
+                                              }}
+                                            />
+                                          ))}
+                                        </div>
+                                        <AttachmentThumbnails
+                                          attachments={entry.attachments}
+                                          onOpen={(attachmentId) => {
+                                            setSelectedId(entry.id);
+                                            setSelectedAttachmentId(attachmentId);
+                                            openAttachmentViewer(entry, attachmentId);
+                                          }}
                                         />
-                                      </div>
+                                      </>
                                     ) : null}
                                   </>
                                 )}
@@ -708,16 +841,22 @@ export function ProjectHistoryPanel({
 
         <CommentAttachmentPreview
           entry={selectedEntry}
+          attachmentId={selectedAttachmentId}
           className={cn(
-            embedded ? "lg:sticky lg:top-0 lg:self-start" : "xl:sticky xl:top-4 xl:self-start",
+            "order-first xl:order-none",
+            embedded ? "xl:sticky xl:top-0 xl:self-start" : "xl:sticky xl:top-4 xl:self-start",
           )}
-          onExpand={selectedEntry?.attachmentUrl ? () => setViewerOpen(true) : undefined}
+          onSelectAttachment={setSelectedAttachmentId}
+          onExpand={
+            selectedEntry?.attachments.length ? () => setViewerOpen(true) : undefined
+          }
         />
       </div>
 
       <AttachmentViewerModal
         entry={selectedEntry}
-        open={viewerOpen && Boolean(selectedEntry?.attachmentUrl)}
+        attachmentId={selectedAttachmentId}
+        open={viewerOpen && Boolean(selectedEntry?.attachments.length)}
         onClose={() => setViewerOpen(false)}
       />
     </div>

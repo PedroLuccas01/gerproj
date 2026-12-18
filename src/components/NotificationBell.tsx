@@ -125,7 +125,14 @@ export function NotificationBell() {
         ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 z-50 mt-1 w-[min(calc(100vw-2rem),360px)] overflow-hidden rounded-xl border border-line bg-surface shadow-lg">
+        <>
+          <button
+            type="button"
+            aria-label="Fechar notificações"
+            className="fixed inset-0 z-40 bg-black/20 sm:hidden"
+            onClick={() => setOpen(false)}
+          />
+          <div className="fixed inset-x-4 top-[calc(3.25rem+env(safe-area-inset-top))] z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[min(calc(100vw-2rem),360px)]">
           <div className="border-b border-line-subtle px-3 py-2">
             <div className="text-sm font-semibold text-navy">Notificações</div>
             <div className="text-[11px] text-faint">
@@ -173,6 +180,7 @@ export function NotificationBell() {
             )}
           </div>
         </div>
+        </>
       ) : null}
     </div>
   );

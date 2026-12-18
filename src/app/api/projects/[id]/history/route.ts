@@ -6,7 +6,8 @@ import {
 } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import type { CommentAttachmentInput } from "@/lib/comment-attachments";
-import { attachmentDataFromInput } from "@/lib/comment-blob";
+import { MAX_COMMENT_ATTACHMENTS } from "@/lib/comment-attachments";
+import { attachmentRowsFromInputs, normalizeAttachmentInputs } from "@/lib/comment-blob";
 import { createHistoryNotifications } from "@/lib/history-notifications";
 import {
   filterPublicCollaborators,
@@ -21,7 +22,10 @@ import { requireAccess } from "@/lib/session";
 
 type Params = { params: Promise<{ id: string }> };
 
-const HISTORY_INCLUDE = { mentions: true } as const;
+const HISTORY_INCLUDE = {
+  mentions: true,
+  attachments: { orderBy: { sortOrder: "asc" as const } },
+} as const;
 
 export async function GET(request: Request, { params }: Params) {
   try {
@@ -61,11 +65,17 @@ export async function POST(request: Request, { params }: Params) {
     const body = (await request.json()) as {
       content?: string;
       attachment?: CommentAttachmentInput | null;
+      attachments?: CommentAttachmentInput[] | null;
       taskId?: string | null;
     };
     const content = body.content?.trim() ?? "";
-    const attachment = attachmentDataFromInput(body.attachment);
-    if (!content && !attachment) return jsonError("Informe o comentário ou anexe um arquivo.");
+    const attachmentInputs = normalizeAttachmentInputs(body.attachments, body.attachment);
+    if (!content && !attachmentInputs.length) {
+      return jsonError("Informe o comentário ou anexe um arquivo.");
+    }
+    if (attachmentInputs.length > MAX_COMMENT_ATTACHMENTS) {
+      return jsonError(`Cada comentário aceita no máximo ${MAX_COMMENT_ATTACHMENTS} anexos.`);
+    }
 
     const taskId = body.taskId?.trim() || null;
     if (taskId) {
@@ -95,8 +105,10 @@ export async function POST(request: Request, { params }: Params) {
         authorId: access.id,
         authorName: access.name,
         authorEmail: access.email,
-        content: content || attachment?.attachmentName || "Anexo",
-        ...(attachment ?? {}),
+        content: content || attachmentInputs[0]?.fileName || "Anexo",
+        attachments: attachmentInputs.length
+          ? { create: attachmentRowsFromInputs(attachmentInputs) }
+          : undefined,
         mentions: mentionIds.length
           ? { create: mentionIds.map((collaboratorId) => ({ collaboratorId })) }
           : undefined,

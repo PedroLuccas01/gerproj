@@ -12,5 +12,10 @@ export function isManagementOnlyPath(pathname: string) {
 }
 
 export function isAdminOnlyPath(pathname: string) {
-  return pathname === "/caixa" || pathname.startsWith("/caixa/");
+  return (
+    pathname === "/caixa" ||
+    pathname.startsWith("/caixa/") ||
+    pathname === "/custos" ||
+    pathname.startsWith("/custos/")
+  );
 }

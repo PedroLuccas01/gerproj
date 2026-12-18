@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProjectCommentsDrawer, type CommentsDrawerMode } from "@/components/ProjectCommentsDrawer";
 import { ProjectGantt } from "@/components/ProjectGantt";
@@ -13,9 +13,18 @@ import { useAuth } from "@/lib/auth";
 import { isAllocatedToProject } from "@/lib/access-shared";
 import { STATUS_BADGE, STATUS_LABEL } from "@/lib/constants";
 import { formatBr } from "@/lib/dates";
+import { plural } from "@/lib/format";
+import { progressWithChildren, taskProgressOf } from "@/lib/task-complete";
 import { useStore } from "@/lib/store";
+import type { Task } from "@/lib/types";
 
 type HistoryCounts = { project: number; tasks: Record<string, number> };
+
+function activityDone(task: Task, all: Task[]) {
+  const hasChildren = all.some((item) => item.parentId === task.id);
+  if (hasChildren) return progressWithChildren(task, all) === 100;
+  return taskProgressOf(task) === 100;
+}
 
 export function CronogramaPageClient() {
   const params = useParams<{ id: string }>();
@@ -35,6 +44,21 @@ export function CronogramaPageClient() {
   const [drawerMode, setDrawerMode] = useState<CommentsDrawerMode>("comments");
   const [drawerTaskId, setDrawerTaskId] = useState<string | null>(null);
   const [counts, setCounts] = useState<HistoryCounts>({ project: 0, tasks: {} });
+  const [onlyMine, setOnlyMine] = useState(false);
+  const collaboratorId = user?.collaboratorId ?? null;
+
+  const mineTasks = useMemo(
+    () => (collaboratorId ? tasks.filter((task) => task.assigneeIds.includes(collaboratorId)) : []),
+    [tasks, collaboratorId],
+  );
+  const visibleTasks = useMemo(() => {
+    if (!onlyMine) return tasks;
+    const mineIds = new Set(mineTasks.map((task) => task.id));
+    const parentIds = new Set(mineTasks.flatMap((task) => (task.parentId ? [task.parentId] : [])));
+    return tasks.filter((task) => mineIds.has(task.id) || (parentIds.has(task.id) && !mineIds.has(task.id)));
+  }, [onlyMine, tasks, mineTasks]);
+  const doneCount = mineTasks.filter((task) => activityDone(task, tasks)).length;
+  const pendingCount = mineTasks.length - doneCount;
 
   const drawerTask = useMemo(
     () => (drawerTaskId ? tasks.find((task) => task.id === drawerTaskId) ?? null : null),
@@ -125,9 +149,9 @@ export function CronogramaPageClient() {
   const canWrite = isManagement || allocated;
 
   return (
-    <div className="space-y-4 p-6">
+    <div className="page-shell">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <Link
             href={isManagement ? `/projetos/${project.id}` : "/projetos"}
             className="text-xs font-medium text-blue-600 dark:text-blue-400"
@@ -135,7 +159,7 @@ export function CronogramaPageClient() {
             ← {isManagement ? project.name : "Projetos"}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold text-navy">Cronograma</h1>
+            <h1 className="text-xl font-semibold text-navy sm:text-2xl">Cronograma</h1>
             <StatusBadge label={STATUS_LABEL[project.status]} className={STATUS_BADGE[project.status]} />
           </div>
           <p className="mt-1 text-xs text-faint">
@@ -157,6 +181,14 @@ export function CronogramaPageClient() {
               </span>
             ) : null}
           </Button>
+          <Button
+            variant={onlyMine ? "primary" : "secondary"}
+            onClick={() => setOnlyMine((current) => !current)}
+            title="Mostrar só as atividades em que você é responsável"
+          >
+            <UserRound className="h-4 w-4" />
+            Minhas atividades
+          </Button>
           <ExportScheduleButtons
             input={{
               project,
@@ -170,8 +202,23 @@ export function CronogramaPageClient() {
 
       <ProjectSubnav projectId={project.id} isManagement={isManagement} />
 
+      {onlyMine ? (
+        <div className="flex flex-wrap gap-2">
+          <span className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-navy">
+            {plural(mineTasks.length, "atividade", "atividades")}
+          </span>
+          <span className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-navy">
+            {plural(doneCount, "realizada", "realizadas")}
+          </span>
+          <span className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-navy">
+            {plural(pendingCount, "pendente", "pendentes")}
+          </span>
+        </div>
+      ) : null}
+
       <ProjectGantt
         project={project}
+        tasks={visibleTasks}
         readOnly={!isManagement}
         requestCounts={counts.tasks}
         onOpenTaskRequests={(task) => openDrawer("requests", task.id)}

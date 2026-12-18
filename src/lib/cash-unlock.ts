@@ -45,25 +45,25 @@ export async function clearCashUnlock() {
   });
 }
 
-async function readCashUnlockToken() {
-  const jar = await cookies();
-  const fromCookie = jar.get(CASH_UNLOCK_COOKIE)?.value;
-  if (fromCookie) return fromCookie;
-
+async function readCashUnlockTokens() {
   const headerStore = await headers();
   const fromHeader = headerStore.get(CASH_UNLOCK_HEADER)?.trim();
-  return fromHeader || null;
+  const jar = await cookies();
+  const fromCookie = jar.get(CASH_UNLOCK_COOKIE)?.value;
+  return [fromHeader, fromCookie].filter((value): value is string => Boolean(value));
 }
 
 export async function isCashUnlocked(userId: string) {
-  const token = await readCashUnlockToken();
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, secret());
-    return payload.sub === userId && payload.scope === "cash";
-  } catch {
-    return false;
+  const tokens = await readCashUnlockTokens();
+  for (const token of tokens) {
+    try {
+      const { payload } = await jwtVerify(token, secret());
+      if (payload.sub === userId && payload.scope === "cash") return true;
+    } catch {
+      /* tenta o proximo */
+    }
   }
+  return false;
 }
 
 export function cashLocked() {

@@ -47,6 +47,22 @@ model User {
   status       UserStatus @default(active)
   isAdmin      Boolean    @default(false)
   createdAt    DateTime   @default(now())
+  pushTokens   DevicePushToken[]
+}
+
+model DevicePushToken {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collaboratorId String?
+  token          String   @unique
+  platform       String   @default("android")
+  deviceName     String   @default("")
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([collaboratorId])
 }
 
 model Collaborator {
@@ -64,6 +80,39 @@ model Collaborator {
   teams           ProjectTeam[]
   historyMentions ProjectHistoryMention[]
   historyNotifications ProjectHistoryNotification[]
+  laborCost    CollaboratorLaborCost?
+  workShifts   WorkShift[]
+}
+
+model LaborScheduleSettings {
+  id        String   @id @default("default")
+  days      Json
+  updatedAt DateTime @updatedAt
+}
+
+model CollaboratorLaborCost {
+  id             String       @id @default(cuid())
+  collaboratorId String       @unique
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [id], onDelete: Cascade)
+  salary         Float
+  entries        Json         @default("[]")
+  days           Json
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model WorkShift {
+  id             String       @id @default(cuid())
+  collaboratorId String
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [id], onDelete: Cascade)
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  startedAt      DateTime
+  endedAt        DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([collaboratorId, startedAt])
+  @@index([projectId, startedAt])
 }
 
 model Client {
@@ -98,6 +147,7 @@ model Project {
   team            ProjectTeam[]
   shares          ProjectShare[]
   historyEntries  ProjectHistoryEntry[]
+  workShifts      WorkShift[]
 }
 
 model ProjectShare {
@@ -216,11 +266,26 @@ model ProjectHistoryEntry {
   attachmentSize     Int?
   createdAt          DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  mentions    ProjectHistoryMention[]
+  mentions      ProjectHistoryMention[]
   notifications ProjectHistoryNotification[]
+  attachments   ProjectHistoryAttachment[]
 
   @@index([projectId, createdAt])
   @@index([projectId, taskId, createdAt])
+}
+
+model ProjectHistoryAttachment {
+  id        String              @id @default(cuid())
+  entryId   String
+  entry     ProjectHistoryEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  url       String
+  pathname  String
+  name      String
+  mime      String
+  size      Int
+  sortOrder Int                 @default(0)
+
+  @@index([entryId])
 }
 
 model ProjectHistoryMention {

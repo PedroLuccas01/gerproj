@@ -2,6 +2,9 @@
 
 # dependencies
 /node_modules
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
 /.pnp
 .pnp.*
 .yarn/*
@@ -33,6 +36,10 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+
+# Firebase FCM private service account (nunca commitar)
+**/fcm-service-account.json
+**/*-firebase-adminsdk-*.json
 
 # design sources
 *.psd
