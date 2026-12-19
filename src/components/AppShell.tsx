@@ -12,6 +12,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   TrendingDown,
   Users,
   Wallet,
@@ -40,6 +41,7 @@ const NAV = [
   { href: "/custos", label: "Custos", icon: CircleDollarSign, adminOnly: true },
   { href: "/caixa", label: "Caixa", icon: Wallet, adminOnly: true },
   { href: "/historico", label: "Histórico", icon: History, managementOnly: true },
+  { href: "/configuracoes", label: "Configuração", icon: Settings, adminOnly: true },
 ];
 
 const SIDEBAR_KEY = "pdef-sidebar-collapsed";

@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { requireAccess } from "@/lib/session";
+import { clearSiteExit, readDeviceTime } from "@/lib/shift-auto-end";
 
 const DEDUPE_MS = 30 * 60_000;
-const MAX_CLOCK_SKEW_MS = 5 * 60_000;
-const MAX_BACKDATE_MS = 12 * 3_600_000;
 
 export async function POST(request: Request) {
   try {
@@ -19,14 +18,8 @@ export async function POST(request: Request) {
     const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
     if (!client) return jsonError("Empresa não encontrada.", 404);
 
-    const now = Date.now();
-    const sent = body.arrivedAt ? new Date(body.arrivedAt).getTime() : NaN;
-    // O app pode enviar com atraso (sem rede); aceita horário recente do aparelho.
-    const arrivedAt = new Date(
-      Number.isFinite(sent) && sent <= now + MAX_CLOCK_SKEW_MS && sent >= now - MAX_BACKDATE_MS
-        ? Math.min(sent, now)
-        : now,
-    );
+    const arrivedAt = readDeviceTime(body.arrivedAt);
+    await clearSiteExit({ collaboratorId: access.collaboratorId, clientId, arrivedAt });
 
     const recent = await prisma.siteArrival.findFirst({
       where: {

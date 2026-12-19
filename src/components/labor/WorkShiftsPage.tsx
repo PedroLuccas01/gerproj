@@ -13,6 +13,7 @@ import {
   formatShiftHours,
   formatShiftTime,
   formatShiftWhen,
+  shiftEndReasonLabel,
 } from "@/lib/work-shifts";
 
 type ShiftRow = {
@@ -26,10 +27,36 @@ type ShiftRow = {
   arrivedAt: string | null;
   startedOutside: boolean;
   startDistance: number | null;
+  exitedAt: string | null;
+  autoEndAt: string | null;
+  endReason: string | null;
   hours: number | null;
   hourlyRate: number | null;
   cost: number | null;
 };
+
+function ExitCell({ item }: { item: ShiftRow }) {
+  if (!item.exitedAt) return <span className="text-muted">—</span>;
+  return (
+    <span className="flex flex-col">
+      <span className="tabular-nums">Saiu às {formatShiftTime(item.exitedAt)}</span>
+      {!item.endedAt && item.autoEndAt ? (
+        <span className="text-xs text-muted">Encerra sozinha às {formatShiftWhen(item.autoEndAt)}</span>
+      ) : null}
+    </span>
+  );
+}
+
+function EndCell({ item }: { item: ShiftRow }) {
+  if (!item.endedAt) return <span>Em andamento</span>;
+  const reason = shiftEndReasonLabel(item.endReason);
+  return (
+    <span className="flex flex-col">
+      <span className="tabular-nums">{formatShiftWhen(item.endedAt)}</span>
+      {reason ? <span className="text-xs text-amber-700 dark:text-amber-300">{reason}</span> : null}
+    </span>
+  );
+}
 
 function ArrivalCell({ item }: { item: ShiftRow }) {
   if (item.startedOutside) {
@@ -247,6 +274,7 @@ export function WorkShiftsPage() {
                         <tr>
                           <th className="py-2 pr-3 font-medium">Chegada</th>
                           <th className="py-2 pr-3 font-medium">Início</th>
+                          <th className="py-2 pr-3 font-medium">Saída do local</th>
                           <th className="py-2 pr-3 font-medium">Fim</th>
                           <th className="py-2 pr-3 font-medium">Horas</th>
                           <th className="py-2 font-medium">Valor</th>
@@ -259,7 +287,12 @@ export function WorkShiftsPage() {
                               <ArrivalCell item={item} />
                             </td>
                             <td className="py-2 pr-3 tabular-nums">{formatShiftWhen(item.startedAt)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{formatShiftWhen(item.endedAt)}</td>
+                            <td className="py-2 pr-3">
+                              <ExitCell item={item} />
+                            </td>
+                            <td className="py-2 pr-3">
+                              <EndCell item={item} />
+                            </td>
                             <td className="py-2 pr-3 tabular-nums">{formatShiftHours(item.hours)}</td>
                             <td className="py-2">{money(item.cost)}</td>
                           </tr>
@@ -282,12 +315,13 @@ export function WorkShiftsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-surface scrollbar-minimal">
-          <table className="min-w-[1040px] w-full text-left text-sm">
+          <table className="min-w-[1200px] w-full text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Nome</th>
                 <th className="px-4 py-3 font-medium">Chegada no local</th>
                 <th className="px-4 py-3 font-medium">Início</th>
+                <th className="px-4 py-3 font-medium">Saída do local</th>
                 <th className="px-4 py-3 font-medium">Fim</th>
                 <th className="px-4 py-3 font-medium">Projeto</th>
                 <th className="px-4 py-3 font-medium">Horas</th>
@@ -302,7 +336,12 @@ export function WorkShiftsPage() {
                     <ArrivalCell item={item} />
                   </td>
                   <td className="px-4 py-3 tabular-nums">{formatShiftWhen(item.startedAt)}</td>
-                  <td className="px-4 py-3 tabular-nums">{item.endedAt ? formatShiftWhen(item.endedAt) : "Em andamento"}</td>
+                  <td className="px-4 py-3">
+                    <ExitCell item={item} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <EndCell item={item} />
+                  </td>
                   <td className="px-4 py-3">{item.projectName}</td>
                   <td className="px-4 py-3 tabular-nums">{formatShiftHours(item.hours)}</td>
                   <td className="px-4 py-3">{item.endedAt ? money(item.cost) : "—"}</td>

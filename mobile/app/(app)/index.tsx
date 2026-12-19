@@ -212,7 +212,9 @@ export default function EntregasScreen() {
       setOpenShift(null);
       setMessage(t.jornadaFinalizada);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t.erroCarregar);
+      const text = err instanceof Error ? err.message : t.erroCarregar;
+      if (text.includes("já foi finalizada")) setOpenShift(null);
+      setMessage(text);
     } finally {
       setBusyId(null);
     }
@@ -251,6 +253,12 @@ export default function EntregasScreen() {
             <Text style={styles.shiftLabel}>{t.jornadaAberta}</Text>
             <Text style={styles.shiftName}>{openShift.projectName}</Text>
             <Text style={styles.shiftMeta}>Desde {formatDateTimeBr(openShift.startedAt)}</Text>
+            {openShift.exitedAt ? (
+              <Text style={styles.shiftMeta}>
+                Saiu do raio da empresa às {formatDateTimeBr(openShift.exitedAt)}
+                {openShift.autoEndAt ? `. Encerra sozinha às ${formatDateTimeBr(openShift.autoEndAt)}` : ""}
+              </Text>
+            ) : null}
             <View style={styles.iconActions}>
               <IconAction
                 name="stop"

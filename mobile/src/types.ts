@@ -81,6 +81,8 @@ export type OpenShift = {
   startedAt: string;
   arrivedAt?: string | null;
   startedOutside?: boolean;
+  exitedAt?: string | null;
+  autoEndAt?: string | null;
 };
 
 export type SiteArrival = {
@@ -88,5 +90,16 @@ export type SiteArrival = {
   clientName: string;
   arrivedAt: string;
 };
+
+export type SiteExit = {
+  clientId: string;
+  exitedAt: string;
+  utcOffset: number;
+};
+
+export type SiteExitResult =
+  | { action: "none" }
+  | { action: "ended"; shiftId: string; projectName: string; endedAt: string; reason: "site_exit" | "midnight" }
+  | { action: "marked"; shiftId: string; projectName: string; exitedAt: string; autoEndAt: string };
 
 export type ActivitySituation = "concluida" | "atrasada" | "programada" | "adiantada";

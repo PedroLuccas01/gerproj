@@ -16,6 +16,8 @@ export function isAdminOnlyPath(pathname: string) {
     pathname === "/caixa" ||
     pathname.startsWith("/caixa/") ||
     pathname === "/custos" ||
-    pathname.startsWith("/custos/")
+    pathname.startsWith("/custos/") ||
+    pathname === "/configuracoes" ||
+    pathname.startsWith("/configuracoes/")
   );
 }

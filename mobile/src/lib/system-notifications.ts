@@ -165,6 +165,43 @@ export async function notifySiteArrival(arrival: SiteArrival) {
   }
 }
 
+export async function notifySiteExit(input: {
+  clientName: string;
+  projectName: string;
+  ended: boolean;
+  autoEndAt?: string;
+}) {
+  try {
+    await ensureNotificationChannels();
+    const allowed = await requestNotificationPermission();
+    if (!allowed) return;
+    const text = input.ended
+      ? {
+          title: "Jornada finalizada",
+          body: `Você saiu de ${input.clientName}. A jornada em ${input.projectName} foi encerrada automaticamente.`,
+        }
+      : {
+          title: `Você saiu de ${input.clientName}`,
+          body: `A jornada em ${input.projectName} continua aberta.${
+            input.autoEndAt ? ` Se não finalizar, ela será encerrada em ${formatDateTimeBr(input.autoEndAt)}.` : ""
+          }`,
+        };
+    await Notifications.scheduleNotificationAsync({
+      identifier: `exit:${input.projectName}`.slice(0, 120),
+      content: {
+        ...text,
+        data: { href: "/", kind: "site-exit" },
+        sound: true,
+        priority: Notifications.AndroidNotificationPriority.HIGH,
+        ...androidChannel(CHANNEL_ALERTS),
+      },
+      trigger: null,
+    });
+  } catch {
+    /* sem notificação: a saída continua registrada */
+  }
+}
+
 export function readSiteArrival(data: unknown): SiteArrival | null {
   const value = data as Partial<SiteArrival> & { kind?: string } | undefined;
   if (value?.kind !== SITE_ARRIVAL_KIND) return null;

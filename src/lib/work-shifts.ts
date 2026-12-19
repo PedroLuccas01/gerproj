@@ -79,6 +79,12 @@ export function formatArrivalGap(arrivedAt: string | null, startedAt: string) {
   return m ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
 }
 
+export function shiftEndReasonLabel(reason: string | null) {
+  if (reason === "site_exit") return "Finalizada automaticamente ao sair do raio";
+  if (reason === "midnight") return "Finalizada automaticamente na virada do dia";
+  return null;
+}
+
 export function formatDistance(meters: number | null) {
   if (meters == null) return null;
   if (meters < 1000) return `${meters} m`;

@@ -133,6 +133,7 @@ export default function AppDrawerLayout() {
         <Drawer.Screen name="custos" options={{ title: "Custos" }} />
         <Drawer.Screen name="caixa" options={{ title: "Caixa" }} />
         <Drawer.Screen name="historico" options={{ title: t.historico }} />
+        <Drawer.Screen name="configuracoes" options={{ title: "Configuração" }} />
       </Drawer>
       <ArrivalPrompt />
     </NotificationsProvider>

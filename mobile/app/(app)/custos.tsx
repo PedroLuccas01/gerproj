@@ -54,9 +54,18 @@ type ShiftItem = {
   arrivedAt?: string | null;
   startedOutside?: boolean;
   startDistance?: number | null;
+  exitedAt?: string | null;
+  autoEndAt?: string | null;
+  endReason?: string | null;
   hours: number | null;
   cost: number | null;
 };
+
+function endReasonLabel(reason: string | null | undefined) {
+  if (reason === "site_exit") return "Finalizada automaticamente ao sair do raio";
+  if (reason === "midnight") return "Finalizada automaticamente na virada do dia";
+  return null;
+}
 
 function timeBr(iso: string) {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -366,9 +375,15 @@ export default function CustosScreen() {
                   </Text>
                 ) : null}
                 <Text style={styles.line}>Inicio: {formatDateTimeBr(shift.startedAt)}</Text>
+                {shift.exitedAt ? (
+                  <Text style={styles.line}>Saiu do raio da empresa: {formatDateTimeBr(shift.exitedAt)}</Text>
+                ) : null}
                 <Text style={styles.line}>
                   Fim: {shift.endedAt ? formatDateTimeBr(shift.endedAt) : "Em andamento"}
                 </Text>
+                {endReasonLabel(shift.endReason) ? (
+                  <Text style={[styles.line, { color: colors.danger }]}>{endReasonLabel(shift.endReason)}</Text>
+                ) : null}
                 <Text style={styles.line}>
                   Horas: {shift.hours != null ? shift.hours.toFixed(2) : "-"} | Custo:{" "}
                   {formatBRL(shift.cost ?? 0)}

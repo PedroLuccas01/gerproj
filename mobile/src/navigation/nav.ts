@@ -21,6 +21,7 @@ export const NAV_ICONS = {
   custos: "cash-outline",
   caixa: "wallet-outline",
   historico: "time-outline",
+  configuracoes: "settings-outline",
 } as const;
 
 export const NAV: NavItem[] = [
@@ -34,6 +35,7 @@ export const NAV: NavItem[] = [
   { href: "/custos", label: "Custos", icon: "custos", adminOnly: true },
   { href: "/caixa", label: "Caixa", icon: "caixa", adminOnly: true },
   { href: "/historico", label: t.historico, icon: "historico", managementOnly: true },
+  { href: "/configuracoes", label: "Configuração", icon: "configuracoes", adminOnly: true },
 ];
 
 export function visibleNav(user: AuthUser | null) {

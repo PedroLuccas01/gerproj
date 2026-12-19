@@ -115,10 +115,20 @@ model WorkShift {
   startLatitude  Float?
   startLongitude Float?
   startDistance  Int?
+  exitedAt       DateTime?
+  autoEndAt      DateTime?
+  endReason      String?
   createdAt      DateTime     @default(now())
 
   @@index([collaboratorId, startedAt])
   @@index([projectId, startedAt])
+  @@index([endedAt, autoEndAt])
+}
+
+model AppSettings {
+  id            String   @id @default("default")
+  shiftExitMode String   @default("end_at_midnight")
+  updatedAt     DateTime @updatedAt
 }
 
 model SiteArrival {

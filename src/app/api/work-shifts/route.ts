@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { distanceMeters } from "@/lib/geo";
 import { requireAccess } from "@/lib/session";
 import { publicCollaboratorWhere } from "@/lib/internal-collaborator";
+import { closeExpiredShifts } from "@/lib/shift-auto-end";
 import { monthWindow, shiftHours, shiftHoursWithin } from "@/lib/work-shifts";
 
 function hourlyRate(cost: { salary: number; entries: unknown; days: unknown } | null) {
@@ -26,6 +27,9 @@ function mapShift(
     arrivedAt: Date | null;
     startedOutside: boolean;
     startDistance: number | null;
+    exitedAt: Date | null;
+    autoEndAt: Date | null;
+    endReason: string | null;
     collaborator: { name: string; laborCost: { salary: number; entries: unknown; days: unknown } | null };
     project: { name: string; client: { name: string } | null };
   },
@@ -44,6 +48,9 @@ function mapShift(
     arrivedAt: row.arrivedAt?.toISOString() ?? null,
     startedOutside: row.startedOutside,
     startDistance: row.startDistance,
+    exitedAt: row.exitedAt?.toISOString() ?? null,
+    autoEndAt: row.autoEndAt?.toISOString() ?? null,
+    endReason: row.endReason,
     hours,
     hourlyRate: rate,
     cost: hours != null && rate != null ? hours * rate : null,
@@ -79,6 +86,7 @@ function coordinate(value: unknown, limit: number) {
 export async function GET(request: Request) {
   try {
     const access = await requireAccess();
+    await closeExpiredShifts();
     const url = new URL(request.url);
     if (url.searchParams.get("scope") === "mine") {
       if (!access.collaboratorId) return NextResponse.json({ open: null });
@@ -94,6 +102,8 @@ export async function GET(request: Request) {
               projectId: open.projectId,
               projectName: open.project.name,
               startedAt: open.startedAt.toISOString(),
+              exitedAt: open.exitedAt?.toISOString() ?? null,
+              autoEndAt: open.autoEndAt?.toISOString() ?? null,
             }
           : null,
       });
@@ -168,6 +178,7 @@ export async function POST(request: Request) {
       return jsonError("Você não está neste projeto.", 403);
     }
 
+    await closeExpiredShifts();
     const open = await prisma.workShift.findFirst({
       where: { collaboratorId: access.collaboratorId, endedAt: null },
       include: { project: { select: { name: true } } },
