@@ -8,18 +8,9 @@ export type AppSettings = {
   shiftExitMode: ShiftExitMode;
 };
 
-export const SHIFT_EXIT_OPTIONS: { value: ShiftExitMode; title: string; description: string }[] = [
-  {
-    value: "end_at_midnight",
-    title: "Ao sair do raio da empresa, não finalizar a jornada",
-    description:
-      "Registra o horário em que o colaborador saiu do raio e continua contando. Se ele não voltar nem finalizar, a jornada é encerrada automaticamente na virada do dia (00:00).",
-  },
-  {
-    value: "end_on_exit",
-    title: "Ao sair do raio da empresa, encerrar a jornada",
-    description: "A jornada é finalizada automaticamente no horário em que o colaborador sai do raio da empresa.",
-  },
+export const SHIFT_EXIT_OPTIONS: { value: ShiftExitMode; title: string }[] = [
+  { value: "end_at_midnight", title: "Ao sair do raio da empresa, não finalizar a jornada" },
+  { value: "end_on_exit", title: "Ao sair do raio da empresa, encerrar a jornada" },
 ];
 
 export const SHIFT_END_REASONS = ["manual", "site_exit", "midnight"] as const;

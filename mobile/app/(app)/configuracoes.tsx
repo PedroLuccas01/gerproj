@@ -8,18 +8,9 @@ import { PlaceholderCard, Screen } from "../../src/ui/Screen";
 
 type ShiftExitMode = "end_at_midnight" | "end_on_exit";
 
-const SHIFT_EXIT_OPTIONS: { value: ShiftExitMode; title: string; description: string }[] = [
-  {
-    value: "end_at_midnight",
-    title: "Ao sair do raio da empresa, não finalizar a jornada",
-    description:
-      "Registra o horário da saída e continua contando. Se o colaborador não voltar nem finalizar, a jornada é encerrada automaticamente na virada do dia (00:00).",
-  },
-  {
-    value: "end_on_exit",
-    title: "Ao sair do raio da empresa, encerrar a jornada",
-    description: "A jornada é finalizada automaticamente no horário em que o colaborador sai do raio da empresa.",
-  },
+const SHIFT_EXIT_OPTIONS: { value: ShiftExitMode; title: string }[] = [
+  { value: "end_at_midnight", title: "Ao sair do raio da empresa, não finalizar a jornada" },
+  { value: "end_on_exit", title: "Ao sair do raio da empresa, encerrar a jornada" },
 ];
 
 export default function ConfiguracoesScreen() {
@@ -69,82 +60,74 @@ export default function ConfiguracoesScreen() {
   }
 
   return (
-    <Screen title="Configuração" subtitle="Regras gerais do sistema, organizadas por assunto.">
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Jornada de trabalho</Text>
-        <Text style={styles.sectionText}>
-          O que acontece com a jornada em andamento quando o colaborador sai do raio da empresa.
+    <Screen title="Configuração">
+      {mode === null && !message ? <ActivityIndicator color={colors.brand} /> : null}
+      {mode !== null ? (
+        <View style={styles.group}>
+          <Text style={styles.legend}>Jornada de trabalho</Text>
+          {SHIFT_EXIT_OPTIONS.map((option) => {
+            const selected = option.value === mode;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected, disabled: saving }}
+                disabled={saving}
+                onPress={() => void choose(option.value)}
+                style={styles.option}
+              >
+                <View style={[styles.radio, selected && styles.radioSelected]}>
+                  {selected ? <View style={styles.radioDot} /> : null}
+                </View>
+                <Text style={styles.optionText}>{option.title}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {message ? (
+        <Text style={[styles.message, { color: message.error ? colors.danger : colors.muted }]}>
+          {message.text}
         </Text>
-        {mode === null && !message ? <ActivityIndicator color={colors.brand} /> : null}
-        {mode !== null
-          ? SHIFT_EXIT_OPTIONS.map((option) => {
-              const selected = option.value === mode;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected, disabled: saving }}
-                  disabled={saving}
-                  onPress={() => void choose(option.value)}
-                  style={[styles.option, selected && styles.optionSelected]}
-                >
-                  <View style={[styles.radio, selected && styles.radioSelected]}>
-                    {selected ? <View style={styles.radioDot} /> : null}
-                  </View>
-                  <View style={styles.optionBody}>
-                    <Text style={styles.optionTitle}>{option.title}</Text>
-                    <Text style={styles.optionText}>{option.description}</Text>
-                  </View>
-                </Pressable>
-              );
-            })
-          : null}
-        {message ? (
-          <Text style={[styles.message, { color: message.error ? colors.danger : colors.muted }]}>
-            {message.text}
-          </Text>
-        ) : null}
-      </View>
+      ) : null}
     </Screen>
   );
 }
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    section: {
-      borderRadius: 8,
+    group: {
+      marginTop: 10,
+      borderRadius: 6,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.card,
-      padding: 16,
-      gap: 10,
+      paddingHorizontal: 14,
+      paddingTop: 16,
+      paddingBottom: 6,
+      gap: 4,
     },
-    sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.navy },
-    sectionText: { fontSize: 13, lineHeight: 18, color: colors.muted },
-    option: {
-      flexDirection: "row",
-      gap: 12,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.line,
-      padding: 12,
+    legend: {
+      position: "absolute",
+      top: -10,
+      left: 10,
+      paddingHorizontal: 6,
+      backgroundColor: colors.page,
+      fontSize: 13,
+      color: colors.text,
     },
-    optionSelected: { borderColor: colors.brand },
+    option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
     radio: {
-      marginTop: 2,
       width: 18,
       height: 18,
       borderRadius: 9,
       borderWidth: 1.5,
-      borderColor: colors.line,
+      borderColor: colors.muted,
       alignItems: "center",
       justifyContent: "center",
     },
-    radioSelected: { borderColor: colors.brand, backgroundColor: colors.brand },
-    radioDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#FFFFFF" },
-    optionBody: { flex: 1, gap: 2 },
-    optionTitle: { fontSize: 14, fontWeight: "600", color: colors.text },
-    optionText: { fontSize: 12, lineHeight: 17, color: colors.muted },
+    radioSelected: { borderColor: colors.brand },
+    radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand },
+    optionText: { flex: 1, fontSize: 14, color: colors.text },
     message: { fontSize: 13 },
   });
 }
