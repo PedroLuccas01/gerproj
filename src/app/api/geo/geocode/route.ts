@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireManagement } from "@/lib/access";
 import { handleApiError, jsonError } from "@/lib/api-utils";
-import { geocodeAddress, readAddressPatch } from "@/lib/geo";
+import { geocodeWithAlternatives, readAddressPatch } from "@/lib/geo";
 import { requireAccess } from "@/lib/session";
 
 export async function POST(request: Request) {
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     const access = await requireAccess();
     requireManagement(access);
     const patch = readAddressPatch(await request.json());
-    const hit = await geocodeAddress({
+    const hit = await geocodeWithAlternatives({
       cep: patch.cep ?? "",
       street: patch.street ?? "",
       number: patch.number ?? "",

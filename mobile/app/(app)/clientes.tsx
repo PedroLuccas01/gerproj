@@ -137,18 +137,27 @@ export default function ClientesScreen() {
     lastCep.current = digits;
     setCepStatus("loading");
     try {
-      const data = await apiRequest<{ street?: string; district?: string; city?: string; state?: string }>(
-        `/api/geo/cep/${digits}`,
-      );
-      setDraft((prev) => ({
-        ...prev,
-        street: data.street || prev.street,
-        district: data.district || prev.district,
-        city: data.city || prev.city,
-        state: data.state || prev.state,
-        latitude: null,
-        longitude: null,
-      }));
+      const data = await apiRequest<{
+        street?: string;
+        district?: string;
+        city?: string;
+        state?: string;
+        latitude?: number | null;
+        longitude?: number | null;
+      }>(`/api/geo/cep/${digits}`);
+      setDraft((prev) => {
+        const cityChanged = Boolean(prev.city && data.city && prev.city !== data.city);
+        const keepCoords = !prev.number.trim() && data.latitude != null && data.longitude != null;
+        return {
+          ...prev,
+          street: data.street || (cityChanged ? "" : prev.street),
+          district: data.district || (cityChanged ? "" : prev.district),
+          city: data.city || prev.city,
+          state: data.state || prev.state,
+          latitude: keepCoords ? data.latitude! : null,
+          longitude: keepCoords ? data.longitude! : null,
+        };
+      });
       setCepStatus("idle");
     } catch {
       setCepStatus("error");

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/Modal";
 import { Button, Field, TextInput } from "@/components/ui";
 import { useFeedback } from "@/lib/feedback";
+import type { GeocodeAlternative } from "@/lib/geo";
 import { useStore } from "@/lib/store";
 import type { Client, ClientDraft } from "@/lib/types";
 
@@ -32,6 +33,17 @@ function maskCep(value: string) {
   return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
 }
 
+function addressKeyOf(draft: Pick<ClientDraft, "cep" | "street" | "number" | "district" | "city" | "state">) {
+  return [
+    draft.cep.trim(),
+    draft.street.trim(),
+    draft.number.trim(),
+    draft.district.trim(),
+    draft.city.trim(),
+    draft.state.trim().toUpperCase(),
+  ].join("|");
+}
+
 const SiteRadiusMap = dynamic(() => import("@/components/SiteRadiusMap"), {
   ssr: false,
   loading: () => <div className="h-full w-full animate-pulse bg-surface-2" />,
@@ -52,33 +64,46 @@ export default function ClientesPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [draft, setDraft] = useState<ClientDraft>(emptyDraft());
+  const [locatedKey, setLocatedKey] = useState("");
+  const [alternatives, setAlternatives] = useState<GeocodeAlternative[]>([]);
   const [saving, setSaving] = useState(false);
   const [cepStatus, setCepStatus] = useState<"idle" | "loading" | "error">("idle");
   const [geoStatus, setGeoStatus] = useState<"idle" | "loading" | "error">("idle");
   const lastCep = useRef("");
+  const draftRef = useRef(draft);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  });
 
   function openWith(next: ClientDraft) {
     setDraft(next);
+    setLocatedKey(next.latitude != null && next.longitude != null ? addressKeyOf(next) : "");
+    setAlternatives([]);
     setCepStatus("idle");
     setGeoStatus("idle");
     lastCep.current = next.cep.replace(/\D/g, "");
     setOpen(true);
   }
 
-  const addressKey = [draft.cep, draft.street, draft.number, draft.district, draft.city, draft.state].join("|");
-  const needsGeocode =
-    open && draft.latitude == null && Boolean(draft.city.trim() && (draft.street.trim() || draft.cep.trim()));
+  const addressKey = addressKeyOf(draft);
+  const canGeocode = Boolean(
+    draft.city.trim() && (draft.street.trim() || draft.cep.replace(/\D/g, "").length === 8),
+  );
+  const needsGeocode = open && canGeocode && cepStatus !== "loading" && addressKey !== locatedKey;
 
-  // Localiza o endereço no mapa enquanto o usuário digita (sem esperar salvar).
+  // Localiza o endereço no mapa enquanto o usuário digita, sem piscar o zoom nem misturar respostas antigas.
   useEffect(() => {
     if (!needsGeocode) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const targetKey = addressKey;
     const timer = window.setTimeout(async () => {
       setGeoStatus("loading");
       try {
         const response = await fetch("/api/geo/geocode", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             cep: draft.cep,
             street: draft.street,
@@ -88,17 +113,30 @@ export default function ClientesPage() {
             state: draft.state,
           }),
         });
-        const data = (await response.json()) as { latitude?: number; longitude?: number };
-        if (cancelled) return;
+        const data = (await response.json()) as {
+          latitude?: number;
+          longitude?: number;
+          alternatives?: GeocodeAlternative[];
+        };
+        if (controller.signal.aborted) return;
         if (!response.ok || data.latitude == null || data.longitude == null) throw new Error();
-        setDraft((prev) => ({ ...prev, latitude: data.latitude!, longitude: data.longitude! }));
+        setDraft((prev) =>
+          addressKeyOf(prev) === targetKey
+            ? { ...prev, latitude: data.latitude!, longitude: data.longitude! }
+            : prev,
+        );
+        setLocatedKey(targetKey);
+        setAlternatives(data.alternatives ?? []);
         setGeoStatus("idle");
       } catch {
-        if (!cancelled) setGeoStatus("error");
+        if (controller.signal.aborted) return;
+        setLocatedKey(targetKey);
+        setAlternatives([]);
+        setGeoStatus("error");
       }
-    }, 900);
+    }, 650);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,9 +152,9 @@ export default function ClientesPage() {
     openWith({ ...emptyDraft(), ...client });
   }
 
-  /** Endereço mudou: limpa coordenadas para o servidor localizar de novo. */
   function setAddress(field: AddressField, value: string) {
-    setDraft((prev) => ({ ...prev, [field]: value, latitude: null, longitude: null }));
+    setDraft((prev) => ({ ...prev, [field]: value }));
+    setAlternatives([]);
     setGeoStatus("idle");
   }
 
@@ -125,9 +163,11 @@ export default function ClientesPage() {
     if (digits.length !== 8 || digits === lastCep.current) return;
     lastCep.current = digits;
     setCepStatus("loading");
+    setAlternatives([]);
     try {
       const response = await fetch(`/api/geo/cep/${digits}`);
       const data = (await response.json()) as {
+        cep?: string;
         street?: string;
         district?: string;
         city?: string;
@@ -137,15 +177,22 @@ export default function ClientesPage() {
         error?: string;
       };
       if (!response.ok) throw new Error(data.error);
-      setDraft((prev) => ({
+      const prev = draftRef.current;
+      const cityChanged = Boolean(prev.city && data.city && prev.city !== data.city);
+      const next: ClientDraft = {
         ...prev,
-        street: data.street || prev.street,
-        district: data.district || prev.district,
+        cep: data.cep || masked,
+        street: data.street || (cityChanged ? "" : prev.street),
+        district: data.district || (cityChanged ? "" : prev.district),
         city: data.city || prev.city,
         state: data.state || prev.state,
-        latitude: null,
-        longitude: null,
-      }));
+      };
+      if (!next.number.trim() && data.latitude != null && data.longitude != null) {
+        next.latitude = data.latitude;
+        next.longitude = data.longitude;
+        setLocatedKey(addressKeyOf(next));
+      }
+      setDraft(next);
       setCepStatus("idle");
       document.getElementById("client-address-number")?.focus();
     } catch {
@@ -153,11 +200,33 @@ export default function ClientesPage() {
     }
   }
 
+  function applyAlternative(alt: GeocodeAlternative) {
+    const prev = draftRef.current;
+    const next: ClientDraft = {
+      ...prev,
+      cep: alt.cep || prev.cep,
+      district: alt.district || prev.district,
+      latitude: alt.latitude,
+      longitude: alt.longitude,
+    };
+    lastCep.current = next.cep.replace(/\D/g, "");
+    setDraft(next);
+    // Se já havia número preenchido, deixa refinar o ponto na rua escolhida.
+    setLocatedKey(next.number.trim() ? "" : addressKeyOf(next));
+    setAlternatives([]);
+    setGeoStatus("idle");
+  }
+
   async function save() {
     if (!draft.name.trim() || saving) return;
     setSaving(true);
     try {
-      const saved = editing ? await updateClient(editing.id, draft) : await addClient(draft);
+      // Se o endereço mudou e o mapa ainda não terminou de atualizar, envia null para o servidor geocodificar o endereço novo.
+      const coordsMatchAddress = addressKey === locatedKey;
+      const payload: ClientDraft = coordsMatchAddress
+        ? draft
+        : { ...draft, latitude: null, longitude: null };
+      const saved = editing ? await updateClient(editing.id, payload) : await addClient(payload);
       setOpen(false);
       const hasAddress = Boolean(saved.city || saved.cep);
       if (hasAddress && (saved.latitude == null || saved.longitude == null)) {
@@ -384,6 +453,22 @@ export default function ClientesPage() {
               </div>
             </div>
 
+            {alternatives.length > 1 ? (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-muted">Mais de um local com esse nome:</span>
+                {alternatives.map((alt) => (
+                  <button
+                    key={`${alt.cep}-${alt.district}`}
+                    type="button"
+                    onClick={() => applyAlternative(alt)}
+                    className="rounded border border-line bg-surface-2 px-2 py-1 text-xs font-medium text-navy hover:bg-hover"
+                  >
+                    {alt.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             <div className="mt-4">
               <div className="mb-1.5 flex items-center justify-between gap-3">
                 <span className="text-[13px] font-semibold text-navy">Raio de chegada</span>
@@ -413,7 +498,9 @@ export default function ClientesPage() {
                 longitude={draft.longitude}
                 radius={draft.radiusMeters}
                 onMove={(latitude, longitude) => {
-                  setDraft((prev) => ({ ...prev, latitude, longitude }));
+                  const next = { ...draftRef.current, latitude, longitude };
+                  setDraft(next);
+                  setLocatedKey(addressKeyOf(next));
                   setGeoStatus("idle");
                 }}
               />
@@ -423,7 +510,7 @@ export default function ClientesPage() {
                   Localizando...
                 </div>
               ) : null}
-              {geoStatus === "error" && draft.latitude == null ? (
+              {geoStatus === "error" && addressKey !== "" && draft.latitude == null ? (
                 <div className="pointer-events-none absolute left-2 top-2 z-[1000] rounded bg-surface/90 px-2 py-1 text-xs font-medium text-amber-700 shadow dark:text-amber-300">
                   Endereço não encontrado. Clique no mapa sobre a empresa.
                 </div>
