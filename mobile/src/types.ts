@@ -55,6 +55,16 @@ export type Client = {
   name: string;
   contact?: string;
   email?: string;
+  cep?: string;
+  street?: string;
+  number?: string;
+  complement?: string;
+  district?: string;
+  city?: string;
+  state?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  radiusMeters?: number;
 };
 
 export type AppState = {
@@ -69,6 +79,14 @@ export type OpenShift = {
   projectId: string;
   projectName: string;
   startedAt: string;
+  arrivedAt?: string | null;
+  startedOutside?: boolean;
+};
+
+export type SiteArrival = {
+  clientId: string;
+  clientName: string;
+  arrivedAt: string;
 };
 
 export type ActivitySituation = "concluida" | "atrasada" | "programada" | "adiantada";

@@ -1,23 +1,36 @@
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import type { AppNotification } from "../lib/notifications";
 import {
   getNotificationHref,
   mirrorAppNotifications,
+  readSiteArrival,
+  siteArrivalNotificationId,
   syncOpenShiftNotification,
 } from "../lib/system-notifications";
-import type { OpenShift } from "../types";
+import type { OpenShift, SiteArrival } from "../types";
+
+/** Respostas já tratadas (a última resposta persiste entre montagens). */
+const handledResponses = new Set<string>();
+const ARRIVAL_PROMPT_MAX_AGE_MS = 8 * 3_600_000;
+
+function responseKey(response: Notifications.NotificationResponse) {
+  return `${response.notification.request.identifier}:${response.notification.date}:${response.actionIdentifier}`;
+}
 
 export function useSystemNotificationsBridge(input: {
   enabled: boolean;
   openShift: OpenShift | null;
   items: AppNotification[];
   markRead: (notificationId?: string) => Promise<void>;
+  onArrival: (arrival: SiteArrival) => void;
 }) {
   const router = useRouter();
-  const { enabled, openShift, items, markRead } = input;
+  const { enabled, openShift, items, markRead, onArrival } = input;
+  const onArrivalRef = useRef(onArrival);
+  onArrivalRef.current = onArrival;
 
   useEffect(() => {
     if (!enabled) {
@@ -53,25 +66,48 @@ export function useSystemNotificationsBridge(input: {
   }, [enabled, openShift]);
 
   useEffect(() => {
-    const received = Notifications.addNotificationResponseReceivedListener((response) => {
-      const href = getNotificationHref(response);
-      const data = response.notification.request.content.data as
-        | { notificationId?: string | null }
-        | undefined;
-      if (data?.notificationId) {
-        void markRead(data.notificationId);
+    if (!enabled) return;
+
+    function handle(response: Notifications.NotificationResponse) {
+      const key = responseKey(response);
+      if (handledResponses.has(key)) return;
+      handledResponses.add(key);
+
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+
+      const data = response.notification.request.content.data;
+      const arrival = readSiteArrival(data);
+      if (arrival) {
+        if (Date.now() - new Date(arrival.arrivedAt).getTime() > ARRIVAL_PROMPT_MAX_AGE_MS) return;
+        router.push("/" as never);
+        onArrivalRef.current(arrival);
+        void Notifications.dismissNotificationAsync(siteArrivalNotificationId(arrival.clientId)).catch(
+          () => undefined,
+        );
+        return;
       }
-      router.push(href as never);
+
+      const notificationId = (data as { notificationId?: string | null } | undefined)?.notificationId;
+      if (notificationId) void markRead(notificationId);
+      router.push(getNotificationHref(response) as never);
+    }
+
+    const received = Notifications.addNotificationResponseReceivedListener(handle);
+
+    // App aberto: a chegada já abre o popup, sem precisar tocar na notificação.
+    const foreground = Notifications.addNotificationReceivedListener((notification) => {
+      const arrival = readSiteArrival(notification.request.content.data);
+      if (!arrival || AppState.currentState !== "active") return;
+      onArrivalRef.current(arrival);
     });
 
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!response || !enabled) return;
-      const href = getNotificationHref(response);
-      router.push(href as never);
+      if (response) handle(response);
     });
 
     return () => {
       received.remove();
+      foreground.remove();
     };
   }, [router, markRead, enabled]);
 }

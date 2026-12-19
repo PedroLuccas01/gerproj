@@ -21,9 +21,10 @@ import { t } from "../../src/i18n";
 import { isAllocatedToProject, STATUS_LABEL } from "../../src/lib/activities";
 import { addDaysIso, diffDays, formatBr, formatDateTimeBr, todayIso } from "../../src/lib/dates";
 import { scheduleProgress } from "../../src/lib/schedule-progress";
+import { startShiftWithLocation } from "../../src/lib/shift-start";
 import type { ThemeColors } from "../../src/theme";
 import { useTheme } from "../../src/theme/ThemeContext";
-import type { OpenShift, Project, ProjectStatus, Task } from "../../src/types";
+import type { Project, ProjectStatus, Task } from "../../src/types";
 import { useNotificationsContext } from "../../src/notifications/NotificationsContext";
 import { LateBadge, LateCard, LateMetricShell } from "../../src/ui/LateAlert";
 import { IconAction } from "../../src/ui/IconAction";
@@ -191,10 +192,8 @@ export default function EntregasScreen() {
     setMessage(null);
     setBusyId(project.id);
     try {
-      const data = await apiRequest<OpenShift>("/api/work-shifts", {
-        method: "POST",
-        body: { projectId: project.id },
-      });
+      const data = await startShiftWithLocation(project, state?.clients ?? []);
+      if (!data) return;
       setOpenShift(data);
       setMessage(t.jornadaIniciada);
     } catch (err) {

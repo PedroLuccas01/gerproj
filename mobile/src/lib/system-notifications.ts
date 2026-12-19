@@ -3,7 +3,7 @@ import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import type { AppNotification } from "./notifications";
-import type { OpenShift } from "../types";
+import type { OpenShift, SiteArrival } from "../types";
 import { formatDateTimeBr } from "./dates";
 
 export const SHIFT_NOTIFICATION_ID = "pdef-open-shift";
@@ -135,6 +135,45 @@ export async function syncOpenShiftNotification(openShift: OpenShift | null) {
   } catch {
     /* Expo Go / permissao / canal: nao quebrar o fluxo de jornada */
   }
+}
+
+export const SITE_ARRIVAL_KIND = "site-arrival";
+
+export function siteArrivalNotificationId(clientId: string) {
+  return `arrival:${clientId}`.slice(0, 120);
+}
+
+export async function notifySiteArrival(arrival: SiteArrival) {
+  try {
+    await ensureNotificationChannels();
+    const allowed = await requestNotificationPermission();
+    if (!allowed) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: siteArrivalNotificationId(arrival.clientId),
+      content: {
+        title: `Você chegou em ${arrival.clientName}`,
+        body: "Deseja iniciar a jornada?",
+        data: { href: "/", kind: SITE_ARRIVAL_KIND, ...arrival },
+        sound: true,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        ...androidChannel(CHANNEL_ALERTS),
+      },
+      trigger: null,
+    });
+  } catch {
+    /* sem notificação: a chegada continua registrada */
+  }
+}
+
+export function readSiteArrival(data: unknown): SiteArrival | null {
+  const value = data as Partial<SiteArrival> & { kind?: string } | undefined;
+  if (value?.kind !== SITE_ARRIVAL_KIND) return null;
+  if (typeof value.clientId !== "string" || typeof value.arrivedAt !== "string") return null;
+  return {
+    clientId: value.clientId,
+    clientName: typeof value.clientName === "string" ? value.clientName : "empresa",
+    arrivedAt: value.arrivedAt,
+  };
 }
 
 async function loadSeenIds() {

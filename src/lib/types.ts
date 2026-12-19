@@ -31,7 +31,20 @@ export interface Collaborator {
   active: boolean;
 }
 
-export interface Client {
+export interface ClientAddress {
+  cep: string;
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters: number;
+}
+
+export interface Client extends ClientAddress {
   id: string;
   name: string;
   contact: string;

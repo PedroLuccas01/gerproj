@@ -4,6 +4,7 @@ import { isAllocatedToProject } from "@/lib/access-shared";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { parseEntries, parseSchedule, summarizeLaborCost, defaultSchedule } from "@/lib/labor-cost";
 import { prisma } from "@/lib/prisma";
+import { distanceMeters } from "@/lib/geo";
 import { requireAccess } from "@/lib/session";
 import { publicCollaboratorWhere } from "@/lib/internal-collaborator";
 import { monthWindow, shiftHours, shiftHoursWithin } from "@/lib/work-shifts";
@@ -22,8 +23,11 @@ function mapShift(
     projectId: string;
     startedAt: Date;
     endedAt: Date | null;
+    arrivedAt: Date | null;
+    startedOutside: boolean;
+    startDistance: number | null;
     collaborator: { name: string; laborCost: { salary: number; entries: unknown; days: unknown } | null };
-    project: { name: string };
+    project: { name: string; client: { name: string } | null };
   },
   rate: number | null,
 ) {
@@ -34,8 +38,12 @@ function mapShift(
     collaboratorName: row.collaborator.name,
     projectId: row.projectId,
     projectName: row.project.name,
+    clientName: row.project.client?.name ?? null,
     startedAt: row.startedAt.toISOString(),
     endedAt: row.endedAt?.toISOString() ?? null,
+    arrivedAt: row.arrivedAt?.toISOString() ?? null,
+    startedOutside: row.startedOutside,
+    startDistance: row.startDistance,
     hours,
     hourlyRate: rate,
     cost: hours != null && rate != null ? hours * rate : null,
@@ -44,8 +52,29 @@ function mapShift(
 
 const include = {
   collaborator: { select: { name: true, laborCost: true } },
-  project: { select: { name: true } },
+  project: { select: { name: true, client: { select: { name: true } } } },
 } as const;
+
+const ARRIVAL_WINDOW_MS = 16 * 3_600_000;
+
+/** Última chegada ao local da empresa desde o fim da jornada anterior. */
+async function findArrival(collaboratorId: string, clientId: string, now: Date) {
+  const lastEnded = await prisma.workShift.findFirst({
+    where: { collaboratorId, endedAt: { not: null, lte: now } },
+    orderBy: { endedAt: "desc" },
+    select: { endedAt: true },
+  });
+  const floor = Math.max(now.getTime() - ARRIVAL_WINDOW_MS, lastEnded?.endedAt?.getTime() ?? 0);
+  const arrival = await prisma.siteArrival.findFirst({
+    where: { collaboratorId, clientId, arrivedAt: { gte: new Date(floor), lte: now } },
+    orderBy: { arrivedAt: "desc" },
+  });
+  return arrival?.arrivedAt ?? null;
+}
+
+function coordinate(value: unknown, limit: number) {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit ? value : null;
+}
 
 export async function GET(request: Request) {
   try {
@@ -119,13 +148,20 @@ export async function POST(request: Request) {
     if (!access.collaboratorId) {
       return jsonError("Seu usuário não está vinculado a um colaborador.");
     }
-    const body = (await request.json()) as { projectId?: string };
+    const body = (await request.json()) as {
+      projectId?: string;
+      latitude?: unknown;
+      longitude?: unknown;
+    };
     const projectId = body.projectId?.trim() ?? "";
     if (!projectId) return jsonError("Selecione o projeto.");
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      include: { team: { select: { collaboratorId: true } } },
+      include: {
+        team: { select: { collaboratorId: true } },
+        client: { select: { id: true, latitude: true, longitude: true, radiusMeters: true } },
+      },
     });
     if (!project) return jsonError("Projeto não encontrado.", 404);
     if (!access.isManagement && !isAllocatedToProject(project, access.collaboratorId)) {
@@ -140,8 +176,28 @@ export async function POST(request: Request) {
       return jsonError(`Finalize a jornada em ${open.project.name} antes de iniciar outra.`);
     }
 
+    const now = new Date();
+    const latitude = coordinate(body.latitude, 90);
+    const longitude = coordinate(body.longitude, 180);
+    const site = project.client;
+    const distance =
+      latitude != null && longitude != null && site?.latitude != null && site.longitude != null
+        ? distanceMeters({ latitude, longitude }, { latitude: site.latitude, longitude: site.longitude })
+        : null;
+    const startedOutside = distance != null && site != null && distance > site.radiusMeters;
+    const arrivedAt = site && !startedOutside ? await findArrival(access.collaboratorId, site.id, now) : null;
+
     const created = await prisma.workShift.create({
-      data: { collaboratorId: access.collaboratorId, projectId, startedAt: new Date() },
+      data: {
+        collaboratorId: access.collaboratorId,
+        projectId,
+        startedAt: now,
+        arrivedAt,
+        startedOutside,
+        startLatitude: latitude,
+        startLongitude: longitude,
+        startDistance: distance,
+      },
       include,
     });
     return NextResponse.json({
@@ -149,6 +205,8 @@ export async function POST(request: Request) {
       projectId: created.projectId,
       projectName: created.project.name,
       startedAt: created.startedAt.toISOString(),
+      arrivedAt: created.arrivedAt?.toISOString() ?? null,
+      startedOutside: created.startedOutside,
     });
   } catch (error) {
     return handleApiError(error);

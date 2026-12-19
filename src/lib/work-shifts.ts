@@ -64,6 +64,27 @@ export function formatShiftWhen(value: string | null) {
   });
 }
 
+export function formatShiftTime(value: string | null) {
+  if (!value) return "—";
+  return new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Intervalo entre a chegada no local e o início da jornada ("35 min", "1 h 05 min"). */
+export function formatArrivalGap(arrivedAt: string | null, startedAt: string) {
+  if (!arrivedAt) return null;
+  const minutes = Math.max(0, Math.round((new Date(startedAt).getTime() - new Date(arrivedAt).getTime()) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
+}
+
+export function formatDistance(meters: number | null) {
+  if (meters == null) return null;
+  if (meters < 1000) return `${meters} m`;
+  return `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
+}
+
 export function formatShiftHours(hours: number | null) {
   if (hours == null) return "—";
   return `${hours.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h`;

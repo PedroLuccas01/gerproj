@@ -82,6 +82,7 @@ model Collaborator {
   historyNotifications ProjectHistoryNotification[]
   laborCost    CollaboratorLaborCost?
   workShifts   WorkShift[]
+  siteArrivals SiteArrival[]
 }
 
 model LaborScheduleSettings {
@@ -109,19 +110,47 @@ model WorkShift {
   project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   startedAt      DateTime
   endedAt        DateTime?
+  arrivedAt      DateTime?
+  startedOutside Boolean      @default(false)
+  startLatitude  Float?
+  startLongitude Float?
+  startDistance  Int?
   createdAt      DateTime     @default(now())
 
   @@index([collaboratorId, startedAt])
   @@index([projectId, startedAt])
 }
 
+model SiteArrival {
+  id             String       @id @default(cuid())
+  collaboratorId String
+  collaborator   Collaborator @relation(fields: [collaboratorId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  arrivedAt      DateTime
+  createdAt      DateTime     @default(now())
+
+  @@index([collaboratorId, arrivedAt])
+}
+
 model Client {
-  id        String    @id @default(cuid())
-  name      String
-  contact   String    @default("")
-  email     String    @default("")
-  createdAt DateTime  @default(now())
-  projects  Project[]
+  id           String        @id @default(cuid())
+  name         String
+  contact      String        @default("")
+  email        String        @default("")
+  cep          String        @default("")
+  street       String        @default("")
+  number       String        @default("")
+  complement   String        @default("")
+  district     String        @default("")
+  city         String        @default("")
+  state        String        @default("")
+  latitude     Float?
+  longitude    Float?
+  radiusMeters Int           @default(200)
+  createdAt    DateTime      @default(now())
+  projects     Project[]
+  arrivals     SiteArrival[]
 }
 
 model Project {

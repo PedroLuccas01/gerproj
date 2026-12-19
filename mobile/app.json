@@ -23,7 +23,10 @@
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "web": {
@@ -48,6 +51,16 @@
         }
       ],
       "expo-font",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "O PDEF Soft usa sua localização para avisar quando você chegar na empresa e perguntar se deseja iniciar a jornada.",
+          "locationWhenInUsePermission": "O PDEF Soft usa sua localização para conferir se você está na empresa ao iniciar a jornada.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "expo-task-manager",
       [
         "expo-splash-screen",
         {

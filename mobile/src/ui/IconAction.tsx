@@ -22,6 +22,7 @@ const ICONS = {
   check: "checkmark-outline",
   comment: "chatbubble-outline",
   branch: "git-branch-outline",
+  locate: "locate-outline",
 } as const;
 
 export type IconActionName = keyof typeof ICONS;

@@ -1,12 +1,19 @@
 "use client";
 
-import { ArrowLeft, Printer, X } from "lucide-react";
+import { ArrowLeft, MapPinOff, Printer, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Field, Select, TextInput } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import { useStore } from "@/lib/store";
-import { currentMonthValue, formatShiftHours, formatShiftWhen } from "@/lib/work-shifts";
+import {
+  currentMonthValue,
+  formatArrivalGap,
+  formatDistance,
+  formatShiftHours,
+  formatShiftTime,
+  formatShiftWhen,
+} from "@/lib/work-shifts";
 
 type ShiftRow = {
   id: string;
@@ -16,10 +23,36 @@ type ShiftRow = {
   projectName: string;
   startedAt: string;
   endedAt: string | null;
+  arrivedAt: string | null;
+  startedOutside: boolean;
+  startDistance: number | null;
   hours: number | null;
   hourlyRate: number | null;
   cost: number | null;
 };
+
+function ArrivalCell({ item }: { item: ShiftRow }) {
+  if (item.startedOutside) {
+    const distance = formatDistance(item.startDistance);
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+        <MapPinOff className="h-3.5 w-3.5" />
+        Fora da empresa{distance ? ` (${distance})` : ""}
+      </span>
+    );
+  }
+  if (!item.arrivedAt) return <span className="text-muted">—</span>;
+  const gap = formatArrivalGap(item.arrivedAt, item.startedAt);
+  return (
+    <span className="flex flex-col">
+      <span className="tabular-nums">Chegou às {formatShiftTime(item.arrivedAt)}</span>
+      <span className="text-xs text-muted">
+        Iniciou às {formatShiftTime(item.startedAt)}
+        {gap ? ` · ${gap} depois` : ""}
+      </span>
+    </span>
+  );
+}
 
 type ReportSheet = {
   items: ShiftRow[];
@@ -212,6 +245,7 @@ export function WorkShiftsPage() {
                     <table className="mt-6 w-full text-left text-sm">
                       <thead className="border-b border-line text-xs text-muted">
                         <tr>
+                          <th className="py-2 pr-3 font-medium">Chegada</th>
                           <th className="py-2 pr-3 font-medium">Início</th>
                           <th className="py-2 pr-3 font-medium">Fim</th>
                           <th className="py-2 pr-3 font-medium">Horas</th>
@@ -221,6 +255,9 @@ export function WorkShiftsPage() {
                       <tbody>
                         {report.items.map((item) => (
                           <tr key={item.id} className="border-b border-line-subtle">
+                            <td className="py-2 pr-3">
+                              <ArrivalCell item={item} />
+                            </td>
                             <td className="py-2 pr-3 tabular-nums">{formatShiftWhen(item.startedAt)}</td>
                             <td className="py-2 pr-3 tabular-nums">{formatShiftWhen(item.endedAt)}</td>
                             <td className="py-2 pr-3 tabular-nums">{formatShiftHours(item.hours)}</td>
@@ -245,10 +282,11 @@ export function WorkShiftsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-surface scrollbar-minimal">
-          <table className="min-w-[860px] w-full text-left text-sm">
+          <table className="min-w-[1040px] w-full text-left text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Nome</th>
+                <th className="px-4 py-3 font-medium">Chegada no local</th>
                 <th className="px-4 py-3 font-medium">Início</th>
                 <th className="px-4 py-3 font-medium">Fim</th>
                 <th className="px-4 py-3 font-medium">Projeto</th>
@@ -260,6 +298,9 @@ export function WorkShiftsPage() {
               {rows.map((item) => (
                 <tr key={item.id} className="border-t border-line-subtle">
                   <td className="px-4 py-3 font-medium text-navy">{item.collaboratorName}</td>
+                  <td className="px-4 py-3">
+                    <ArrivalCell item={item} />
+                  </td>
                   <td className="px-4 py-3 tabular-nums">{formatShiftWhen(item.startedAt)}</td>
                   <td className="px-4 py-3 tabular-nums">{item.endedAt ? formatShiftWhen(item.endedAt) : "Em andamento"}</td>
                   <td className="px-4 py-3">{item.projectName}</td>

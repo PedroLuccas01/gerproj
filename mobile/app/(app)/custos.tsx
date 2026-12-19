@@ -17,6 +17,7 @@ import { AREA_LABEL } from "../../src/constants";
 import { useAppData } from "../../src/hooks/useAppData";
 import { t } from "../../src/i18n";
 import { formatDateTimeBr } from "../../src/lib/dates";
+import { formatDistance } from "../../src/lib/geo";
 import { defaultSchedule, type AllowanceEntry, type ScheduleDay } from "../../src/lib/labor";
 import { formatBRL, parseBRL } from "../../src/lib/money";
 import type { ThemeColors } from "../../src/theme";
@@ -50,9 +51,24 @@ type ShiftItem = {
   projectName: string;
   startedAt: string;
   endedAt: string | null;
+  arrivedAt?: string | null;
+  startedOutside?: boolean;
+  startDistance?: number | null;
   hours: number | null;
   cost: number | null;
 };
+
+function timeBr(iso: string) {
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function arrivalGap(arrivedAt: string, startedAt: string) {
+  const minutes = Math.max(0, Math.round((new Date(startedAt).getTime() - new Date(arrivedAt).getTime()) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
+}
 
 type Draft = {
   collaboratorId: string;
@@ -337,6 +353,18 @@ export default function CustosScreen() {
               <View key={shift.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{shift.collaboratorName}</Text>
                 <Text style={styles.meta}>{shift.projectName}</Text>
+                {shift.arrivedAt && !shift.startedOutside ? (
+                  <Text style={styles.line}>
+                    Chegou no local às {timeBr(shift.arrivedAt)} · iniciou às {timeBr(shift.startedAt)} (
+                    {arrivalGap(shift.arrivedAt, shift.startedAt)} depois)
+                  </Text>
+                ) : null}
+                {shift.startedOutside ? (
+                  <Text style={[styles.line, { color: colors.danger }]}>
+                    Iniciada fora da empresa
+                    {shift.startDistance != null ? ` (${formatDistance(shift.startDistance)})` : ""}
+                  </Text>
+                ) : null}
                 <Text style={styles.line}>Inicio: {formatDateTimeBr(shift.startedAt)}</Text>
                 <Text style={styles.line}>
                   Fim: {shift.endedAt ? formatDateTimeBr(shift.endedAt) : "Em andamento"}

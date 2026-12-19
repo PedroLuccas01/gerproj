@@ -10,6 +10,7 @@ import { t } from "../../src/i18n";
 import { NAV_ICONS, visibleNav } from "../../src/navigation/nav";
 import { useTheme } from "../../src/theme/ThemeContext";
 import { NotificationsProvider } from "../../src/notifications/NotificationsContext";
+import { ArrivalPrompt } from "../../src/ui/ArrivalPrompt";
 import { BrandMark } from "../../src/ui/BrandMark";
 import { HeaderActions } from "../../src/ui/HeaderActions";
 
@@ -133,6 +134,7 @@ export default function AppDrawerLayout() {
         <Drawer.Screen name="caixa" options={{ title: "Caixa" }} />
         <Drawer.Screen name="historico" options={{ title: t.historico }} />
       </Drawer>
+      <ArrivalPrompt />
     </NotificationsProvider>
   );
 }

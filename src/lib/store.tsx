@@ -80,7 +80,7 @@ type StoreContextValue = {
   updateCollaborator: (id: string, patch: Partial<Collaborator> & { password?: string }) => Promise<void>;
   deleteCollaborator: (id: string) => Promise<void>;
   addClient: (draft: ClientDraft) => Promise<Client>;
-  updateClient: (id: string, patch: Partial<Client>) => Promise<void>;
+  updateClient: (id: string, patch: Partial<Client>) => Promise<Client>;
   deleteClient: (id: string) => Promise<void>;
 };
 
@@ -590,6 +590,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...prev,
       clients: prev.clients.map((c) => (c.id === id ? saved : c)),
     }));
+    return saved;
   }, []);
 
   const deleteClient = useCallback(async (id: string) => {

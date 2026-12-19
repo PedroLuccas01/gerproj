@@ -38,6 +38,16 @@ export function mapClient(row: DbClient): Client {
     name: row.name,
     contact: row.contact,
     email: row.email,
+    cep: row.cep,
+    street: row.street,
+    number: row.number,
+    complement: row.complement,
+    district: row.district,
+    city: row.city,
+    state: row.state,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    radiusMeters: row.radiusMeters,
   };
 }
 

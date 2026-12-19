@@ -78,5 +78,5 @@ export function useNotifications() {
     }
   }
 
-  return { items, count: items.length, loading, reload: load, markRead, pendingUsers };
+  return { items, count: items.length, loading, reload: load, markRead, pendingUsers, state };
 }

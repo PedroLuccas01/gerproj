@@ -18,7 +18,8 @@ import {
   requestNotificationPermission,
   syncOpenShiftNotification,
 } from "../lib/system-notifications";
-import type { OpenShift } from "../types";
+import { useGeofenceSync } from "../hooks/useGeofenceSync";
+import type { AppState as DataState, OpenShift, SiteArrival } from "../types";
 
 type NotificationsContextValue = {
   items: AppNotification[];
@@ -27,8 +28,12 @@ type NotificationsContextValue = {
   reload: () => Promise<void>;
   markRead: (notificationId?: string) => Promise<void>;
   pendingUsers: PendingAccount[];
+  state: DataState | null;
   openShift: OpenShift | null;
   setOpenShift: (shift: OpenShift | null) => void;
+  arrival: SiteArrival | null;
+  showArrival: (arrival: SiteArrival) => void;
+  dismissArrival: () => void;
 };
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null);
@@ -37,6 +42,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const notifications = useNotifications();
   const [openShift, setOpenShiftState] = useState<OpenShift | null>(null);
+  const [arrival, setArrival] = useState<SiteArrival | null>(null);
+  const showArrival = useCallback((next: SiteArrival) => setArrival(next), []);
+  const dismissArrival = useCallback(() => setArrival(null), []);
+
+  useGeofenceSync(notifications.state, user);
 
   const refreshOpenShift = useCallback(async () => {
     if (!user) {
@@ -81,11 +91,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     void unregisterRemotePushToken();
   }, [user, refreshOpenShift]);
 
+  useEffect(() => {
+    if (!user) setArrival(null);
+  }, [user]);
+
   useSystemNotificationsBridge({
     enabled: Boolean(user),
     openShift,
     items: notifications.items,
     markRead: notifications.markRead,
+    onArrival: showArrival,
   });
 
   const value = useMemo(
@@ -93,8 +108,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       ...notifications,
       openShift,
       setOpenShift,
+      arrival,
+      showArrival,
+      dismissArrival,
     }),
-    [notifications, openShift, setOpenShift],
+    [notifications, openShift, setOpenShift, arrival, showArrival, dismissArrival],
   );
 
   return (
