@@ -133,6 +133,38 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return data as T;
 }
 
+export async function apiDownload(path: string) {
+  const headers: Record<string, string> = { Accept: "*/*" };
+  const token = await getToken();
+  const cashUnlock = await getCashUnlockToken();
+  const cookieParts: string[] = [];
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    cookieParts.push(`${COOKIE_NAME}=${token}`);
+  }
+  if (cashUnlock) {
+    headers["x-cash-unlock"] = cashUnlock;
+    cookieParts.push(`${CASH_COOKIE_NAME}=${cashUnlock}`);
+  }
+  if (cookieParts.length) headers.Cookie = cookieParts.join("; ");
+
+  const response = await fetch(`${API_URL}${path}`, { headers, credentials: "omit" });
+  if (!response.ok) {
+    let message = "Nao foi possivel exportar.";
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      /* resposta sem JSON */
+    }
+    if (response.status === 401 && token) unauthorizedHandler?.();
+    throw new ApiError(message, response.status);
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? "arquivo";
+  return { bytes: new Uint8Array(await response.arrayBuffer()), filename };
+}
+
 async function authFormRequest(
   path: "/api/auth/login" | "/api/auth/signup",
   body: Record<string, string>,

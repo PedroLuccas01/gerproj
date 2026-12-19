@@ -13,22 +13,24 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ApiError, apiRequest, setCashUnlockToken } from "../../src/api/client";
+import { ApiError, apiDownload, apiRequest, setCashUnlockToken } from "../../src/api/client";
 import { useAuth } from "../../src/auth/AuthContext";
 import { t } from "../../src/i18n";
 import { formatBr, todayIso } from "../../src/lib/dates";
 import { formatBRL, parseBRL } from "../../src/lib/money";
+import { shareBytes } from "../../src/lib/share-file";
 import type { ThemeColors } from "../../src/theme";
 import { radius } from "../../src/theme";
 import { useTheme } from "../../src/theme/ThemeContext";
 import { ChoiceRow, Field, FormModal } from "../../src/ui/FormModal";
+import { CashSettingsPanel } from "../../src/ui/CashSettingsPanel";
 import { IconAction } from "../../src/ui/IconAction";
 
 const OUTFLOW = "#EA580C";
 const OUTFLOW_MUTED = "#FB923C";
 const MONTH_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-type Tab = "lancamentos" | "resumo";
+type Tab = "lancamentos" | "resumo" | "configuracoes";
 type PeriodMode = "year" | "range";
 
 type CashCategory = {
@@ -58,6 +60,7 @@ type CashTransaction = {
 };
 
 type CashState = {
+  settings?: { companyName?: string; openingBalance?: number };
   totals?: {
     currentBalance?: number;
     totalIn?: number;
@@ -132,6 +135,7 @@ export default function CaixaScreen() {
   const [monthFrom, setMonthFrom] = useState(1);
   const [monthTo, setMonthTo] = useState(now.getMonth() + 1);
   const [periodOpen, setPeriodOpen] = useState(false);
+  const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
   const [draftYear, setDraftYear] = useState(now.getFullYear());
   const [draftMode, setDraftMode] = useState<PeriodMode>("year");
   const [draftFrom, setDraftFrom] = useState(1);
@@ -270,6 +274,37 @@ export default function CaixaScreen() {
   useEffect(() => {
     if (unlocked) void loadSummary();
   }, [year, unlocked, loadSummary]);
+
+  async function exportSummary(format: "pdf" | "xlsx") {
+    if (exporting) return;
+    setExporting(format);
+    setMessage(null);
+    try {
+      let from = 1;
+      let to = 12;
+      if (periodMode === "year") {
+        to = year === now.getFullYear() ? now.getMonth() + 1 : 12;
+      } else {
+        from = Math.min(monthFrom, monthTo);
+        to = Math.max(monthFrom, monthTo);
+        if (year === now.getFullYear()) to = Math.min(to, now.getMonth() + 1);
+      }
+      const file = await apiDownload(
+        `/api/cash/summary/export?year=${year}&from=${from}&to=${to}&format=${format}`,
+      );
+      await shareBytes(
+        file.bytes,
+        file.filename,
+        format === "pdf"
+          ? "application/pdf"
+          : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível exportar o resumo.");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const txs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -501,11 +536,31 @@ export default function CaixaScreen() {
               </Text>
             </View>
           </Pressable>
+          <Pressable
+            style={[styles.tab, tab === "configuracoes" && styles.tabActive]}
+            onPress={() => setTab("configuracoes")}
+          >
+            <Text style={[styles.tabText, tab === "configuracoes" && styles.tabTextActive]}>
+              Configurações
+            </Text>
+          </Pressable>
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        {tab === "lancamentos" ? (
+        {tab === "configuracoes" && state ? (
+          <CashSettingsPanel
+            state={state}
+            onRefresh={async () => {
+              await loadCash();
+              await loadSummary();
+            }}
+            onMessage={(text, error) => {
+              setMessage(error ? null : text);
+              setError(error ? text : null);
+            }}
+          />
+        ) : tab === "lancamentos" ? (
           <>
             <TextInput
               value={query}
@@ -548,6 +603,22 @@ export default function CaixaScreen() {
           </>
         ) : (
           <View style={styles.resumoWrap}>
+            <View style={styles.exportRow}>
+              <Pressable
+                style={[styles.exportBtn, exporting !== null && styles.disabled]}
+                disabled={exporting !== null}
+                onPress={() => void exportSummary("pdf")}
+              >
+                <Text style={styles.exportText}>{exporting === "pdf" ? "Exportando..." : "PDF"}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.exportBtn, exporting !== null && styles.disabled]}
+                disabled={exporting !== null}
+                onPress={() => void exportSummary("xlsx")}
+              >
+                <Text style={styles.exportText}>{exporting === "xlsx" ? "Exportando..." : "Excel"}</Text>
+              </Pressable>
+            </View>
             <Pressable style={styles.periodChip} onPress={openPeriodPicker}>
               <Ionicons name="calendar-outline" size={14} color={colors.brand} />
               <Text style={styles.periodChipText}>
@@ -945,16 +1016,30 @@ function makeStyles(colors: ThemeColors, theme: "light" | "dark") {
   },
   kpiLabel: { fontSize: 11, fontWeight: "600", color: colors.muted },
   kpiValue: { fontSize: 16, fontWeight: "700", color: colors.navy },
-  tabs: { flexDirection: "row", gap: 8 },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "30%",
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: "center",
   },
+  exportRow: { flexDirection: "row", gap: 8 },
+  exportBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  exportText: { fontWeight: "700", color: colors.navy },
   tabInner: { flexDirection: "row", alignItems: "center", gap: 6 },
   tabActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   tabText: { fontWeight: "700", color: colors.text },

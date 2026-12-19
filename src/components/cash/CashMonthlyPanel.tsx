@@ -1,8 +1,9 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CashAnnualDashboard } from "@/components/cash/CashAnnualDashboard";
-import { Select, cn } from "@/components/ui";
+import { Button, Select, cn } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import type { CashSummary } from "@/lib/cash-types";
 
@@ -10,6 +11,28 @@ export function CashMonthlyPanel({ openingBalance }: { openingBalance: number })
   const [year, setYear] = useState(new Date().getFullYear());
   const [summary, setSummary] = useState<CashSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
+  const [exportError, setExportError] = useState("");
+
+  async function exportSummary(format: "pdf" | "xlsx") {
+    setExporting(format);
+    setExportError("");
+    try {
+      const response = await fetch(`/api/cash/summary/export?year=${year}&format=${format}`);
+      if (!response.ok) throw new Error("Não foi possível exportar o resumo.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `resumo-caixa-${year}.${format === "pdf" ? "pdf" : "xlsx"}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Não foi possível exportar o resumo.");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +68,7 @@ export function CashMonthlyPanel({ openingBalance }: { openingBalance: number })
           <p className="text-sm text-muted">Saldo inicial do caixa</p>
           <p className="text-lg font-semibold text-ink">R$ {formatBRL(openingBalance)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">Ano</span>
           <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-28">
             {yearOptions.map((option) => (
@@ -54,8 +77,17 @@ export function CashMonthlyPanel({ openingBalance }: { openingBalance: number })
               </option>
             ))}
           </Select>
+          <Button variant="secondary" disabled={exporting !== null} onClick={() => void exportSummary("pdf")}>
+            <Download className="h-4 w-4" />
+            {exporting === "pdf" ? "Exportando..." : "PDF"}
+          </Button>
+          <Button variant="secondary" disabled={exporting !== null} onClick={() => void exportSummary("xlsx")}>
+            <Download className="h-4 w-4" />
+            {exporting === "xlsx" ? "Exportando..." : "Excel"}
+          </Button>
         </div>
       </div>
+      {exportError ? <p className="text-sm text-red-600 dark:text-red-400">{exportError}</p> : null}
 
       {loading ? (
         <p className="text-sm text-muted">Carregando resumo...</p>
